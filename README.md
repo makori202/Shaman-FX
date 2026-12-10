@@ -1,0 +1,18 @@
+# SHAMAN FX
+
+Psychedelic sound generator by SHAMAN APE (Yaniv). VST3 for Windows, built by GitHub Actions.
+Every sound is synthesised (no samples), in the key of your track and synced to Ableton's tempo.
+
+- **EAR CANDY**: 12 families x 8 characters = 96 presets for the moments when only kick & bass play
+  (Bubbles, Lasers, Alien Talk, Acid Squiggle, Phaser Drone, Glitch, UFO, Sonar, Chirps, Metal Pings, Yoy, Shimmer).
+  Everything below 250 Hz is filtered out so it never touches kick and bass.
+- **RISERS & IMPACTS**: 9 families x 5 = 45 presets (Noise / Saw / Siren risers, Snare Roll, Reverse Swell,
+  Downlifter, Boom Impact, Sub Drop, Crash Impact). Risers end exactly at the end of their length.
+- **Controls**: Psych, Tone, Space, Volume, Key, Scale (Minor, Phrygian, Phrygian Dominant, Harmonic Minor,
+  Dorian, Locrian, Hungarian Minor, Minor Pentatonic), Length (1-16 bars), Sub, Vary.
+- **Play it**: MIDI notes 36-43 = the 8 pads (MiniLab mkII pads 1-8); any other note = the current sound;
+  or press DRAG TO ABLETON and drop the WAV on an audio track.
+- **Favourites / Hidden** are remembered across all projects.
+
+Preset order and parameter IDs are permanent. Tests (`tests/test_fx.cpp`) render every preset at 44.1/48/96 kHz on Linux and Windows.
+See `INSTALL.he.md`.

@@ -1,0 +1,6 @@
+build/
+*.wav
+*.f32
+batch1/
+render_batch
+test_fx

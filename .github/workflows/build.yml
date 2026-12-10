@@ -1,0 +1,31 @@
+name: Build SHAMAN FX
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  tests-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render every preset (no NaN, no clipping, no clicks, risers rise)
+        run: |
+          g++ -O2 -std=c++17 tests/test_fx.cpp -o test_fx
+          ./test_fx
+
+  windows-vst3:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -A x64
+      - name: Build tests and plugin
+        run: cmake --build build --config Release --target test_fx ShamanFX_VST3 --parallel
+      - name: Preset tests on Windows (MSVC)
+        run: build\Release\test_fx.exe
+      - name: Upload VST3
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHAMAN-FX-VST3-Windows
+          path: build/ShamanFX_artefacts/Release/VST3/

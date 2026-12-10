@@ -1,0 +1,79 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_audio_formats/juce_audio_formats.h>
+#include "PresetBank.h"
+#include <array>
+#include <set>
+#include <memory>
+#include <mutex>
+
+class ShamanFXProcessor : public juce::AudioProcessor,
+                          private juce::AudioProcessorValueTreeState::Listener,
+                          private juce::AsyncUpdater,
+                          private juce::Thread {
+public:
+    using Buffer = std::shared_ptr<const shamanfx::Stereo>;
+    static constexpr int numPads = 8, firstPadNote = 36;   // MiniLab mkII pads 1-8 send notes 36-43
+
+    ShamanFXProcessor();
+    ~ShamanFXProcessor() override;
+    void prepareToPlay(double sampleRate, int) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout&) const override;
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlock;
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return "SHAMAN FX"; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 30.0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override;
+    void setStateInformation(const void*, int) override;
+
+    juce::AudioProcessorValueTreeState apvts;
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+
+    // ---- used by the GUI (message thread)
+    int currentPreset() const;
+    void selectPreset(int index);                     // loads the preset's sound settings into the knobs
+    shamanfx::SoundParams currentSound() const;       // what the knobs say right now
+    void preview() { previewRequest = true; }
+    void previewPad(int p) { padPreviewMask |= (1 << p); }
+    std::atomic<int> padPreviewMask { 0 };
+    juce::File renderToWavFile();                     // for drag & drop into Ableton
+    std::array<int, numPads> pads;                    // preset index on each pad
+    void assignPad(int pad, int preset) { pads[(size_t)pad] = preset; requestRender(); }
+    std::set<int> favourites, hidden;
+    void toggleFavourite(int p); void toggleHidden(int p);
+    std::array<std::atomic<int>, numPads> padFlash {};
+    std::atomic<int> mainFlash { 0 };
+    std::atomic<bool> rendering { false };
+    double bpm() const { return hostBpm.load(); }
+    static juce::String keyName(int k);
+private:
+    void parameterChanged(const juce::String& id, float) override;
+    void handleAsyncUpdate() override;
+    void run() override;                              // render thread
+    void requestRender() { renderVersion++; notify(); }
+    void saveGlobalLists(); void loadGlobalLists();
+    shamanfx::SoundParams padSound(int pad) const;
+
+    struct Voice { Buffer buf; size_t pos = 0; float gain = 0; bool active = false; };
+    std::array<Voice, 16> voices;
+    Buffer mainBuf; std::array<Buffer, numPads> padBuf;
+    std::mutex bufLock;                               // guards swapping the shared_ptrs (never held while rendering)
+    std::atomic<int> renderVersion { 1 }; int renderedVersion = 0;
+    std::atomic<double> hostBpm { 145.0 }, sampleRateA { 44100.0 };
+    std::atomic<bool> previewRequest { false };
+    int appliedPreset = -1; bool loadingState = false;
+    float volGain = 1.0f;
+    std::unique_ptr<juce::PropertiesFile> globalProps;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ShamanFXProcessor)
+};
