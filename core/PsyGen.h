@@ -30,10 +30,13 @@ enum Family { Bubbles, Lasers, AlienTalk, AcidSquiggle, PhaserDrone, Glitch, UFO
               DarkChoir, DemonWhisper, HeartbeatSub, DungeonDrone, ChainsMetal, VoidRumble, HauntedMusicBox, CryptBells, BreathRasp, CoffinCreak,   // Dark
               WhaleSong, DolphinClicks, DeepBubbles, HullGroans, Jellyfish, DeepCurrent,   // Underwater
               TanpuraDrone, SitarBends, TempleBells, ConchShell, Harmonium, Bansuri,   // Mystic India
+              // --- v1.4 (append only)
+              Seagulls, EagleCry, HawkScreech, RavenCroak, Songbird, Cuckoo, DoveCoo, Peacock, FlockTakeoff, Kookaburra, ElephantTrumpet, LionRoar, HyenaLaugh, WolfPack, Gibbons, ChimpScreams, SnakeRattle, BatSwarm,   // Animals
               NumFamilies };
-constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs;
-enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, NumCategories };
+constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls;
+enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, NumCategories };
 inline int categoryOf(int f) {
+    if (f >= FirstV14) return CatAnimals;
     if (f >= FirstV13) {
         if (f < OwlHoot) return CatJungle; if (f < LightDrizzle) return CatForest; if (f < DarkChoir) return CatRain;
         if (f < WhaleSong) return CatDark; if (f < TanpuraDrone) return CatOcean; return CatIndia; }
@@ -41,7 +44,7 @@ inline int categoryOf(int f) {
     if (f >= FirstDark) return CatDark; if (f >= FirstTransition) return CatRisers; return CatEarCandy; }
 inline const char* categoryName(int c) {
     static const char* n[] = { "Ear Candy", "Risers & Impacts", "Dark", "Jungle", "Tribal", "Sci-Fi", "Arps & Stabs", "Atmos", "Psy Perc",
-                                  "Forest", "Rain & Water", "Underwater", "Mystic India" }; return n[c]; }
+                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals" }; return n[c]; }
 inline bool isTransition(int f) { return categoryOf(f) == CatRisers; }
 inline bool isDark(int f) { return categoryOf(f) == CatDark; }
 inline bool keepsLowEnd(int f) { return f == BoomImpact || f == SubDrop; }
@@ -53,7 +56,8 @@ inline const char* familyName(int f) {
                                "Crickets", "Frogs", "Water Drops", "Wood Knocks", "Didgeridoo", "Om Chant", "Jaw Harp", "Tribal Toms",
                                "Data Bleeps", "Radio Tuning", "Robot Voice", "Teleport", "Acid Arp", "Goa Arp", "Pluck Arp", "Stabs",
                                "Space Pad", "Choir", "Grain Cloud", "Wind", "Tabla Perc", "Clangs", "Shakers", "Stutter Hits",
-                               "Tree Frogs", "Monkey Calls", "Howler Roar", "Tropical Birds", "Parrot Squawk", "Cicadas", "Insect Swarm", "Bamboo Marimba", "Liana Creak", "Seed Pod Shaker", "Jungle Drums Far", "Bullfrog Bass", "Owl Hoot", "Wolf Howl", "Woodpecker", "Branch Snaps", "Leaf Rustle", "Crow Caw", "Fire Crackle", "Mushroom Pulse", "Light Drizzle", "Heavy Downpour", "Thunder Roll", "Roof Drips", "Cave Drips", "Stream", "Waterfall", "Rain on Leaves", "Dark Choir", "Demon Whisper", "Heartbeat Sub", "Dungeon Drone", "Chains & Metal", "Void Rumble", "Haunted Music Box", "Crypt Bells", "Breath Rasp", "Coffin Creak", "Whale Song", "Dolphin Clicks", "Deep Bubbles", "Hull Groans", "Jellyfish", "Deep Current", "Tanpura Drone", "Sitar Bends", "Temple Bells", "Conch Shell", "Harmonium", "Bansuri" };
+                               "Tree Frogs", "Monkey Calls", "Howler Roar", "Tropical Birds", "Parrot Squawk", "Cicadas", "Insect Swarm", "Bamboo Marimba", "Liana Creak", "Seed Pod Shaker", "Jungle Drums Far", "Bullfrog Bass", "Owl Hoot", "Wolf Howl", "Woodpecker", "Branch Snaps", "Leaf Rustle", "Crow Caw", "Fire Crackle", "Mushroom Pulse", "Light Drizzle", "Heavy Downpour", "Thunder Roll", "Roof Drips", "Cave Drips", "Stream", "Waterfall", "Rain on Leaves", "Dark Choir", "Demon Whisper", "Heartbeat Sub", "Dungeon Drone", "Chains & Metal", "Void Rumble", "Haunted Music Box", "Crypt Bells", "Breath Rasp", "Coffin Creak", "Whale Song", "Dolphin Clicks", "Deep Bubbles", "Hull Groans", "Jellyfish", "Deep Current", "Tanpura Drone", "Sitar Bends", "Temple Bells", "Conch Shell", "Harmonium", "Bansuri",
+                               "Seagulls", "Eagle Cry", "Hawk Screech", "Raven Croak", "Songbird", "Cuckoo", "Dove Coo", "Peacock", "Flock Takeoff", "Kookaburra", "Elephant Trumpet", "Lion Roar", "Hyena Laugh", "Wolf Pack", "Gibbons", "Chimp Screams", "Snake Rattle", "Bat Swarm" };
     return n[f];
 }
 enum Scale { Minor, Phrygian, PhrygianDominant, HarmonicMinor, Dorian, Locrian, HungarianMinor, MinorPentatonic, NumScales };
@@ -181,6 +185,24 @@ public:
             case ConchShell: conch(); break;
             case Harmonium: harmonium(); break;
             case Bansuri: bansuri(); break;
+            case Seagulls: seagulls(); break;
+            case EagleCry: eagleCry(); break;
+            case HawkScreech: hawkScreech(); break;
+            case RavenCroak: ravenCroak(); break;
+            case Songbird: songbird(); break;
+            case Cuckoo: cuckoo(); break;
+            case DoveCoo: doveCoo(); break;
+            case Peacock: peacock(); break;
+            case FlockTakeoff: flockTakeoff(); break;
+            case Kookaburra: kookaburra(); break;
+            case ElephantTrumpet: elephant(); break;
+            case LionRoar: lionRoar(); break;
+            case HyenaLaugh: hyena(); break;
+            case WolfPack: wolfPack(); break;
+            case Gibbons: gibbons(); break;
+            case ChimpScreams: chimps(); break;
+            case SnakeRattle: snakeRattle(); break;
+            case BatSwarm: batSwarm(); break;
             default: break;
         }
         if (!stereoDone) { L = mono; R = mono; }
@@ -1161,6 +1183,151 @@ private:
         stereoDone = true; reverbAmt = 0.4; delayFb = 0.3;
     }
 
+    // ================= v1.4: Animals =================
+    // voiced call: a buzzy source through two formants, with roughness (throat flutter) and breath
+    template <class F0, class FA, class FB, class AMP>
+    std::vector<double> call(double dur, F0 f0, FA fa, FB fb, AMP amp, double rough, double roughHz, double breath, double drive, double q1 = 5, double q2 = 7) {
+        std::vector<double> s(at(dur)); SVF a, b; double ph = 0;
+        for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, x = t / dur, f = f0(x);
+            double src = blepSaw(ph, f, sr) * (1 + rough * std::sin(2 * M_PI * roughHz * t)) + breath * noise();
+            s[i] = std::tanh(drive * (a.band(src, std::min(sr * 0.4, fa(x)), q1, sr) + 0.6 * b.band(src, std::min(sr * 0.4, fb(x)), q2, sr))) * amp(x); }
+        fade(s, at(0.002), at(0.01)); return s; }
+    // whistled call: a near-sine tone with a little second harmonic and breath noise
+    template <class F0, class AMP>
+    std::vector<double> whistle(double dur, F0 f0, AMP amp, double harm, double breath) {
+        std::vector<double> s(at(dur)); SVF br; double ph = 0;
+        for (size_t i = 0; i < s.size(); ++i) { double x = (double)i / s.size(), f = f0(x); ph += 2 * M_PI * f / sr;
+            s[i] = (std::sin(ph) + harm * std::sin(2 * ph) + breath * br.band(noise(), std::min(sr * 0.4, f), 3, sr)) * amp(x); }
+        fade(s, at(0.002), at(0.01)); return s; }
+    static double bell(double x) { return std::sin(M_PI * std::clamp(x, 0.0, 1.0)); }
+    int howMany(double perBar, double psychExtra) { return std::max(1, (int)(p.lengthBars * (perBar + psychExtra * ps()))); }
+
+    // ---- birds
+    void seagulls() {       // "kyow-kyow-kyow": a laughing series, each call a little lower
+        for (int c = 0, n = howMany(0.75, 0.75); c < n; ++c) { int k = 3 + rndi(0, 4); double f0 = note(rndi(0, 4), 5) * 1.3, t = startIn(k * 0.3), pan = rnd();
+            for (int j = 0; j < k; ++j) { double fj = f0 * (1 - 0.04 * j), d = j == 0 ? 0.35 : 0.2;
+                panAdd(call(d, [&](double x) { return fj * (1 + 0.25 * bell(x * 1.3) - 0.2 * x); }, [&](double x) { return 2200 + 600 * bell(x); }, [&](double) { return 3400.0; },
+                            [&](double x) { return std::pow(bell(x), 0.6); }, 0.25, 70, 0.1, 1.8), t, pan, 0.8); t += d + 0.05; } }
+        stereoDone = true; reverbAmt = 0.4; delayFb = 0.3;
+    }
+    void eagleCry() {       // a piercing whistled chatter: quick pips, then a falling cry
+        for (int c = 0, n = howMany(0.75, 0.75); c < n; ++c) { double f0 = note(rndi(0, 4), 6), t = startIn(1.0), pan = 0.2 + 0.6 * rnd(); int pips = 4 + rndi(0, 5);
+            for (int j = 0; j < pips; ++j) { panAdd(whistle(0.05, [&](double x) { return f0 * (1 + 0.08 * x); }, bell, 0.15, 0.15), t, pan, 0.6); t += 0.075; }
+            panAdd(whistle(0.5, [&](double x) { return f0 * (1.1 - 0.35 * x) * (1 + 0.015 * std::sin(x * 60)); }, [](double x) { return std::pow(bell(x), 0.5); }, 0.2, 0.25), t + 0.03, pan, 0.8); }
+        stereoDone = true; reverbAmt = 0.45; delayFb = 0.35;
+    }
+    void hawkScreech() {    // "keeee-eeeer": a long, raspy, falling screech
+        for (int c = 0, n = howMany(0.5, 0.75); c < n; ++c) { double d = 0.8 + 0.5 * rnd(), f0 = note(rndi(0, 4), 5) * 1.5;
+            panAdd(call(d, [&](double x) { return f0 * (1.15 - 0.45 * x * x); }, [&](double x) { return 2600 - 900 * x; }, [&](double) { return 4200.0; },
+                        [](double x) { return std::pow(bell(x), 0.4) * (x < 0.85 ? 1.0 : (1 - x) / 0.15); }, 0.35, 90, 0.5, 2.0, 4, 5), startIn(d), 0.2 + 0.6 * rnd(), 0.8); }
+        stereoDone = true; reverbAmt = 0.5; delayFb = 0.3;
+    }
+    void ravenCroak() {     // deep rough "kraa" croaks in twos and threes
+        for (int c = 0, n = howMany(1, 1); c < n; ++c) { int k = 1 + rndi(0, 2); double f0 = note(rndi(0, 3), 3) * 1.6, t = startIn(1.0), pan = rnd();
+            for (int j = 0; j < k; ++j) { double d = 0.25 + 0.1 * rnd();
+                panAdd(call(d, [&](double x) { return f0 * (1 - 0.15 * x); }, [&](double x) { return 900 + 300 * bell(x); }, [&](double) { return 1700.0; },
+                            [](double x) { return std::pow(bell(x), 0.5); }, 0.8, 35, 0.4, 2.5, 4, 5), t, pan, 0.9); t += d + 0.12; } }
+        stereoDone = true; reverbAmt = 0.4; delayFb = 0.25;
+    }
+    void songbird() {       // a small songbird: fast warbles, rapid trills, high sweeps
+        for (int c = 0, n = howMany(1.5, 1.5); c < n; ++c) { double t = startIn(1.2), pan = rnd(); int parts = 3 + rndi(0, 4);
+            for (int j = 0; j < parts; ++j) { int type = rndi(0, 2); double f = note(rndi(0, 9), 7), d = type == 1 ? 0.25 : 0.08 + 0.06 * rnd(), rate = 20 + 25 * rnd(), dir = rnd() < 0.5 ? 1 : -1;
+                auto s = whistle(d, [&](double x) { return type == 0 ? f * (1 + 0.3 * dir * x) : type == 1 ? f * (1 + 0.08 * std::sin(2 * M_PI * rate * x * d)) : f * (1 + 0.25 * std::sin(M_PI * x)); }, bell, 0.05, 0.05);
+                panAdd(s, t, pan, 0.45); t += d + 0.02 + 0.04 * rnd(); } }
+        stereoDone = true; reverbAmt = 0.3; delayFb = 0.3;
+    }
+    void cuckoo() {         // "cu-ckoo": two soft notes falling a third, from somewhere in the trees
+        for (int c = 0, n = howMany(1, 1); c < n; ++c) { int d0 = rndi(2, 6); double f1 = note(d0, 5), f2 = note(d0 - 2, 5), t = startIn(0.7), pan = 0.2 + 0.6 * rnd();
+            panAdd(whistle(0.2, [&](double) { return f1; }, [](double x) { return std::pow(bell(x), 0.7); }, 0.1, 0.08), t, pan, 0.7);
+            panAdd(whistle(0.32, [&](double x) { return f2 * (1 - 0.02 * x); }, [](double x) { return std::pow(bell(x), 0.7); }, 0.1, 0.08), t + 0.27, pan, 0.7); }
+        stereoDone = true; reverbAmt = 0.5; delayFb = 0.35;
+    }
+    void doveCoo() {        // soft low "hoo-HOO-hoo-hoo" cooing
+        for (int c = 0, n = howMany(0.75, 0.5); c < n; ++c) { double f0 = note(rndi(0, 3), 4) * 1.1, t = startIn(1.5), pan = 0.3 + 0.4 * rnd();
+            const double len[] = { 0.3, 0.45, 0.25, 0.25 }, up[] = { 1.0, 1.08, 0.97, 0.95 };
+            for (int j = 0; j < 4; ++j) { double fj = f0 * up[j]; panAdd(whistle(len[j], [&](double x) { return fj * (1 + 0.05 * bell(x)); }, [](double x) { return std::pow(bell(x), 1.2); }, 0.3, 0.35), t, pan, 0.8); t += len[j] + 0.08; } }
+        stereoDone = true; reverbAmt = 0.35; delayFb = 0.2;
+    }
+    void peacock() {        // a loud nasal "may-AWE" call that rises then breaks down
+        for (int c = 0, n = howMany(0.5, 0.75); c < n; ++c) { double f0 = note(rndi(0, 3), 5), t = startIn(0.9), pan = 0.2 + 0.6 * rnd();
+            panAdd(call(0.18, [&](double x) { return f0 * (0.9 + 0.2 * x); }, [&](double) { return 1500.0; }, [&](double) { return 2500.0; }, [](double x) { return bell(x); }, 0.2, 60, 0.1, 2.2, 6, 7), t, pan, 0.8);
+            panAdd(call(0.5, [&](double x) { return f0 * (1.25 - 0.35 * x * x); }, [&](double x) { return 1200 + 400 * bell(x); }, [&](double) { return 2800.0; }, [](double x) { return std::pow(bell(x), 0.5); }, 0.3, 60, 0.15, 2.5, 5, 6), t + 0.22, pan, 0.9); }
+        stereoDone = true; reverbAmt = 0.45; delayFb = 0.3;
+    }
+    void flockTakeoff() {   // a flock lifting off: many wings flapping, getting denser, flying across
+        int birds = 6 + (int)(10 * ps());
+        for (int b = 0; b < birds; ++b) { double rate = 7 + 6 * rnd(), t0 = rnd() * total() * 0.5, dur = std::min(total() - t0, 0.6 + 1.2 * rnd()), p0 = rnd(), p1 = rnd();
+            std::vector<double> s(at(dur)); SVF f; double fc = (600 + 800 * rnd()) * om_();
+            for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, x = t / dur, ph = std::fmod(t * rate, 1.0); double flap = std::pow(std::sin(M_PI * ph), 6);
+                s[i] = f.band(noise(), fc * (1 + 0.5 * flap), 1.5, sr) * flap * std::pow(bell(x), 0.3); }
+            double pan = p0 + (p1 - p0) * 0.5; panAdd(s, t0, pan, 0.6); }
+        stereoDone = true; reverbAmt = 0.3; delayFb = 0.1;
+    }
+    void kookaburra() {     // the laughing bird: chuckles that speed up and climb, then fall away
+        for (int c = 0, n = howMany(0.5, 0.5); c < n; ++c) { double f0 = note(rndi(0, 3), 4) * 1.5, t = startIn(1.6), pan = 0.2 + 0.6 * rnd(); int k = 12 + rndi(0, 8);
+            for (int j = 0; j < k; ++j) { double x = (double)j / k, fj = f0 * (1 + 0.6 * bell(x)), d = 0.07;
+                panAdd(call(d, [&](double y) { return fj * (1 + 0.2 * y); }, [&](double) { return fj * 2; }, [&](double) { return 2500.0; }, bell, 0.3, 40, 0.2, 2.0, 4, 5), t, pan, 0.6 + 0.3 * bell(x));
+                t += 0.11 - 0.04 * bell(x); } }
+        stereoDone = true; reverbAmt = 0.4; delayFb = 0.25;
+    }
+    // ---- animals
+    void elephant() {       // a trumpeting elephant: a brassy blast that rises and wobbles
+        for (int c = 0, n = howMany(0.5, 0.5); c < n; ++c) { double d = 0.9 + 0.6 * rnd(), f0 = note(rndi(0, 3), 4) * 1.2;
+            panAdd(call(d, [&](double x) { return f0 * (0.7 + 0.5 * std::min(1.0, x * 4)) * (1 + 0.04 * std::sin(x * d * 2 * M_PI * 7)) * (x > 0.8 ? 1 - 0.6 * (x - 0.8) : 1.0); },
+                        [&](double x) { return 900 + 500 * bell(x); }, [&](double) { return 2200.0; },
+                        [](double x) { return std::min(1.0, x * 10) * (x < 0.75 ? 1.0 : std::max(0.0, (1 - x) / 0.25)); }, 0.5, 30, 0.35, 3.0, 3, 4), startIn(d), 0.3 + 0.4 * rnd(), 1.0); }
+        stereoDone = true; reverbAmt = 0.45; delayFb = 0.2;
+    }
+    void lionRoar() {       // a big roar swelling up, then a row of grunts
+        for (int c = 0, n = howMany(0.4, 0.4); c < n; ++c) { double d = 1.2 + 0.4 * rnd(), f0 = note(rndi(0, 2), 2) * 1.3, t = startIn(d + 1.5), pan = 0.35 + 0.3 * rnd();
+            panAdd(call(d, [&](double x) { return f0 * (0.8 + 0.5 * bell(x)); }, [&](double x) { return 350 + 350 * bell(x); }, [&](double x) { return 900 + 400 * bell(x); },
+                        [](double x) { return std::pow(bell(x), 0.8); }, 0.9, 22, 0.7, 3.0, 3, 4), t, pan, 1.0);
+            int grunts = 3 + rndi(0, 3); double tg = t + d;
+            for (int j = 0; j < grunts; ++j) { double gd = 0.22; panAdd(call(gd, [&](double x) { return f0 * (0.9 - 0.2 * x); }, [&](double) { return 380.0; }, [&](double) { return 800.0; }, bell, 0.9, 20, 0.6, 3.0, 3, 4), tg, pan, 0.7 - 0.08 * j); tg += 0.38 + 0.08 * j; } }
+        stereoDone = true; reverbAmt = 0.4; delayFb = 0.15;
+    }
+    void hyena() {          // rising "whoop" calls and a giggling cackle
+        for (int c = 0, n = howMany(0.75, 0.75); c < n; ++c) { double f0 = note(rndi(0, 3), 4), t = startIn(1.4), pan = rnd();
+            if (rnd() < 0.5) panAdd(call(0.7, [&](double x) { return f0 * (0.6 + 1.2 * x * x); }, [&](double x) { return 600 + 800 * x; }, [&](double) { return 1800.0; }, [](double x) { return std::pow(bell(x), 0.5); }, 0.1, 50, 0.1, 1.5), t, pan, 0.9);
+            else { int k = 8 + rndi(0, 8); for (int j = 0; j < k; ++j) { double fj = f0 * 1.6 * (1 + 0.1 * std::sin(j * 1.7));
+                panAdd(call(0.06, [&](double x) { return fj * (1 + 0.15 * x); }, [&](double) { return 1100.0; }, [&](double) { return 2400.0; }, bell, 0.3, 50, 0.2, 2.0), t, pan, 0.7); t += 0.09; } } }
+        stereoDone = true; reverbAmt = 0.4; delayFb = 0.3;
+    }
+    void wolfPack() {       // several wolves howling together at different pitches
+        int wolves = 3 + (int)(3 * ps()); double base = note(rndi(0, 2), 4) * 0.8;
+        for (int w = 0; w < wolves; ++w) { double d = std::min(total() * 0.9, bar * (0.8 + 0.6 * rnd())), f0 = base * std::pow(2.0, (rndi(0, 7) - 2) / 12.0), t0 = rnd() * std::max(0.0, total() * 0.5 - 0.2);
+            auto s = whistle(d, [&](double x) { return f0 * (x < 0.2 ? 0.8 + x : (x < 0.75 ? 1.0 + 0.012 * std::sin(x * d * 2 * M_PI * 5) : 1.0 - 0.4 * (x - 0.75))); },
+                             [](double x) { return std::pow(bell(x), 0.6); }, 0.25, 0.15);
+            panAdd(s, t0, (w + 0.5) / wolves, 0.6); }
+        stereoDone = true; reverbAmt = 0.55; delayFb = 0.4;
+    }
+    void gibbons() {        // gibbon "great calls": whoops that rise faster and faster
+        for (int c = 0, n = howMany(0.5, 0.5); c < n; ++c) { double f0 = note(rndi(0, 3), 4) * 1.4, t = startIn(2.0), pan = 0.2 + 0.6 * rnd(); int k = 6 + rndi(0, 5);
+            for (int j = 0; j < k; ++j) { double x = (double)j / k, d = 0.32 - 0.18 * x, top = 1.4 + 0.8 * x;
+                panAdd(whistle(d, [&](double y) { return f0 * (1 + (top - 1) * std::sin(M_PI * 0.5 * y)); }, [](double y) { return std::pow(bell(y), 0.6); }, 0.2, 0.1), t, pan, 0.5 + 0.4 * x); t += d + 0.04; } }
+        stereoDone = true; reverbAmt = 0.5; delayFb = 0.35;
+    }
+    void chimps() {         // chimpanzee pant-hoots building into screams
+        for (int c = 0, n = howMany(0.5, 0.5); c < n; ++c) { double f0 = note(rndi(0, 3), 4), t = startIn(2.0), pan = rnd(); int k = 8 + rndi(0, 6);
+            for (int j = 0; j < k; ++j) { double x = (double)j / k; bool in = j % 2 == 0; double d = 0.14 - 0.06 * x, fj = f0 * (in ? 0.8 : 1.0) * (1 + 0.8 * x * x);
+                panAdd(call(d, [&](double) { return fj; }, [&](double) { return in ? 400.0 : 700.0 + 600 * x; }, [&](double) { return in ? 900.0 : 1500.0 + 800 * x; }, bell, 0.2, 40, 0.5, 1.8), t, pan, 0.5 + 0.3 * x); t += d + 0.03; }
+            double sd = 0.5; panAdd(call(sd, [&](double y) { return f0 * 2.2 * (1 + 0.1 * bell(y)); }, [&](double) { return 1600.0; }, [&](double) { return 3000.0; }, [](double y) { return std::pow(bell(y), 0.5); }, 0.5, 60, 0.4, 2.8), t, pan, 0.9); }
+        stereoDone = true; reverbAmt = 0.4; delayFb = 0.25;
+    }
+    void snakeRattle() {    // a rattlesnake: a fast dry rattle that swells, with a hiss
+        for (int c = 0, n = howMany(0.5, 0.75); c < n; ++c) { double d = 0.8 + 1.0 * rnd(), rate = 45 + 20 * rnd(); std::vector<double> s(at(d)); Biquad h = Biquad::hp(std::min(sr * 0.4, 3000 * om_()), sr); SVF hs; double ph = 0;
+            for (size_t i = 0; i < s.size(); ++i) { double x = (double)i / s.size(); ph += rate * (1 + 0.1 * std::sin(x * 9)) / sr; double click = std::pow(std::max(0.0, std::sin(2 * M_PI * ph)), 12);
+                s[i] = (h(noise()) * click + 0.15 * hs.band(noise(), std::min(sr * 0.4, 6000 * om_()), 1, sr)) * std::pow(bell(x), 0.3); }
+            panAdd(s, startIn(d), 0.3 + 0.4 * rnd(), 1.0); }
+        stereoDone = true; reverbAmt = 0.2; delayFb = 0.1;
+    }
+    void batSwarm() {       // a cloud of bats: fast downward chirps all around
+        int n = (int)(p.lengthBars * (30 + 60 * ps()));
+        for (int k = 0; k < n; ++k) { double f = note(rndi(0, 6), 6) * (1 + 0.3 * rnd()), d = 0.012 + 0.015 * rnd();
+            panAdd(whistle(d, [&](double x) { return f * (1.5 - 0.7 * x); }, bell, 0.0, 0.0), rnd() * total(), rnd(), 0.15 + 0.25 * rnd()); }
+        stereoDone = true; reverbAmt = 0.35; delayFb = 0.3;
+    }
+
     void lowpassAll(double fc) { Biquad b = Biquad::lp(fc, sr); for (auto& v : mono) v = b(v); }
     void smoothGate() { Biquad b = Biquad::lp(8000, sr); for (auto& v : mono) v = b(v); }
     void delayAndSpace() {
@@ -1202,11 +1369,11 @@ private:
     }
     Stereo finish() {
         // ear candy sits above kick & bass (250 Hz); risers 150 Hz; booms and sub drops keep their low end
-        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110 };   // per category: keep clear of kick & bass
+        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120 };   // per category: keep clear of kick & bass
         double hpf = keepsLowEnd(p.family) ? 25 : catHp[categoryOf(p.family)];
         switch (p.family) {   // sounds whose body lives low (they get the SUB/low end on purpose)
             case BullfrogBass: hpf = 80; break; case ThunderRoll: case VoidRumble: hpf = 35; break; case HeartbeatSub: hpf = 45; break;
-            case DeepCurrent: hpf = 50; break; case HullGroans: hpf = 60; break; default: break; }
+            case DeepCurrent: hpf = 50; break; case LionRoar: hpf = 60; break; case ElephantTrumpet: hpf = 90; break; case HullGroans: hpf = 60; break; default: break; }
         Biquad hl = Biquad::hp(hpf, sr), hr = Biquad::hp(hpf, sr), hl2 = Biquad::hp(hpf, sr), hr2 = Biquad::hp(hpf, sr);
         double tc = 3000 * std::pow(16000.0 / 3000.0, p.tone); Biquad tl = Biquad::lp(tc, sr), tr = Biquad::lp(tc, sr);
         for (size_t i = 0; i < N; ++i) { L[i] = tl(hl2(hl(L[i]))); R[i] = tr(hr2(hr(R[i]))); }

@@ -77,7 +77,7 @@ inline const std::vector<Preset>& presets() {
                 v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
             }
         // v1.3 (Jungle+, Forest, Rain & Water, Dark+, Underwater, Mystic India): 8 characters per family. Appended at the end.
-        for (int f = FirstV13; f < NumFamilies; ++f) {
+        for (int f = FirstV13; f < FirstV14; ++f) {
             const C* ch = categoryOf(f) == CatDark ? dark : more;
             for (int c = 0; c < 8; ++c) {
                 SoundParams sp; sp.family = f; sp.psych = ch[c].psych; sp.scale = ch[c].scale; sp.sub = ch[c].sub;
@@ -85,6 +85,13 @@ inline const std::vector<Preset>& presets() {
                 v.push_back({ std::string(familyName(f)) + " " + ch[c].n, ch[c].n, categoryOf(f), sp });
             }
         }
+        // v1.4 Animals: 8 characters per family. Appended at the end.
+        for (int f = FirstV14; f < NumFamilies; ++f)
+            for (int c = 0; c < 8; ++c) {
+                SoundParams sp; sp.family = f; sp.psych = more[c].psych; sp.scale = more[c].scale; sp.sub = more[c].sub;
+                sp.tone = more[c].tone; sp.space = more[c].space; sp.lengthBars = more[c].len; sp.seed = 3000 + f * 8 + c;
+                v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
+            }
         return v;
     }();
     return bank;

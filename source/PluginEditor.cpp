@@ -114,7 +114,7 @@ void DragButton::mouseDrag(const MouseEvent& e) {
 
 // ------------------------------------------------------------------ list models
 static const int kFav = 99;
-static const std::vector<int>& catOrder() { static const std::vector<int> o = { shamanfx::CatEarCandy, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatForest,
+static const std::vector<int>& catOrder() { static const std::vector<int> o = { shamanfx::CatEarCandy, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatAnimals, shamanfx::CatForest,
     shamanfx::CatRain, shamanfx::CatOcean, shamanfx::CatTribal, shamanfx::CatIndia, shamanfx::CatSciFi, shamanfx::CatArps, shamanfx::CatAtmos, shamanfx::CatPerc,
     shamanfx::CatRisers, kFav }; return o; }
 struct Panel::CategoryModel : public ListBoxModel {
@@ -207,7 +207,7 @@ Panel::Panel(ShamanFXProcessor& p)
     emblem = ImageCache::getFromMemory(BinaryData::emblem_png, BinaryData::emblem_pngSize);
     famModel = std::make_unique<FamilyModel>(*this); preModel = std::make_unique<PresetModel>(*this);
     familyList.setModel(famModel.get()); presetList.setModel(preModel.get());
-    catModel = std::make_unique<CategoryModel>(*this); categoryList.setModel(catModel.get()); categoryList.setRowHeight(21);
+    catModel = std::make_unique<CategoryModel>(*this); categoryList.setModel(catModel.get()); categoryList.setRowHeight(20);
     familyList.setRowHeight(26); presetList.setRowHeight(26);
     for (auto* c : std::initializer_list<Component*> { &categoryList, &familyList, &presetList, &octBox, &keyBox, &scaleBox, &lengthBox, &psych, &tone, &space, &volume, &drag,
                                                       &stop, &oneshot, &showHidden, &prev, &next, &play, &fav, &hide, &vary, &sub, &assign })

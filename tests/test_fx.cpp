@@ -7,7 +7,7 @@ static int fails = 0;
 
 int main() {
     printf("%d presets in %d families\n", numPresets(), (int)NumFamilies);
-    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8 + 50 * 8, "preset count %d", numPresets());
+    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8 + 50 * 8 + 18 * 8, "preset count %d", numPresets());
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
         Gen g(sr); int checked = 0;
         for (int i = 0; i < numPresets(); ++i) {
