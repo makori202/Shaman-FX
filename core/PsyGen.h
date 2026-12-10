@@ -13,14 +13,19 @@ namespace shamanfx {
 
 enum Family { Bubbles, Lasers, AlienTalk, AcidSquiggle, PhaserDrone, Glitch, UFO, Sonar, Chirps, MetalPings, Yoy, Shimmer,
               // --- Risers & Impacts
-              NoiseRiser, SawRiser, SirenRiser, SnareRoll, ReverseSwell, Downlifter, BoomImpact, SubDrop, CrashImpact, NumFamilies };
-constexpr int FirstTransition = NoiseRiser;
-inline bool isTransition(int f) { return f >= FirstTransition; }
+              NoiseRiser, SawRiser, SirenRiser, SnareRoll, ReverseSwell, Downlifter, BoomImpact, SubDrop, CrashImpact,
+              // --- Dark (added v1.1)
+              Growl, Abyss, Machine, Ghosts, RitualGong, NumFamilies };
+constexpr int FirstTransition = NoiseRiser, FirstDark = Growl;
+inline bool isTransition(int f) { return f >= FirstTransition && f < FirstDark; }
+inline bool isDark(int f) { return f >= FirstDark; }
+inline int categoryOf(int f) { return isDark(f) ? 2 : isTransition(f) ? 1 : 0; }   // 0 Ear Candy, 1 Risers & Impacts, 2 Dark
 inline bool keepsLowEnd(int f) { return f == BoomImpact || f == SubDrop; }
 inline const char* familyName(int f) {
     static const char* n[] = { "Bubbles", "Lasers", "Alien Talk", "Acid Squiggle", "Phaser Drone", "Glitch", "UFO", "Sonar",
                                "Chirps", "Metal Pings", "Yoy", "Shimmer",
-                               "Noise Riser", "Saw Riser", "Siren Riser", "Snare Roll", "Reverse Swell", "Downlifter", "Boom Impact", "Sub Drop", "Crash Impact" };
+                               "Noise Riser", "Saw Riser", "Siren Riser", "Snare Roll", "Reverse Swell", "Downlifter", "Boom Impact", "Sub Drop", "Crash Impact",
+                               "Growl", "Abyss", "Machine", "Ghosts", "Ritual Gong" };
     return n[f];
 }
 enum Scale { Minor, Phrygian, PhrygianDominant, HarmonicMinor, Dorian, Locrian, HungarianMinor, MinorPentatonic, NumScales };
@@ -82,9 +87,13 @@ public:
             case ReverseSwell: reverseSwell(); break; case Downlifter: downlifter(); break;
             case BoomImpact: boom(); break;       case SubDrop: subDrop(); break;
             case CrashImpact: crash(); break;
+            case Growl: growl(); break;           case Abyss: abyss(); break;
+            case Machine: machine(); break;       case Ghosts: ghosts(); break;
+            case RitualGong: gong(); break;
             default: break;
         }
         if (!stereoDone) { L = mono; R = mono; }
+        psychLayer();
         delayAndSpace();
         return finish();
     }
@@ -313,17 +322,101 @@ private:
         reverbAmt = 0.4 + 0.2 * ps(); delayFb = 0.1;
     }
 
+    // ---------------- Dark: low and heavy, living between the bass and the mids
+    void growl() {          // distorted low saw+square through morphing vowel formants, 8th-note rhythm
+        double ph1 = 0, ph2 = 0.3, f0 = note(rndi(0, 2), 2), gs = 0, gk = std::exp(-1 / (0.006 * sr)); SVF a, b;
+        std::vector<int> pat(16); for (auto& v : pat) v = rnd() < 0.55 + 0.3 * ps();
+        double rate = (1 + 5 * ps()) / bar;
+        for (size_t i = 0; i < N; ++i) { double t = i / sr, pos = (double)i / N; int step = (int)(t / (s16 * 2)) % 16;
+            double f = f0 * (1 + 0.15 * ps() * std::sin(2 * M_PI * rate * 0.5 * t));
+            double x = blepSaw(ph1, f, sr) + 0.6 * blepSaw(ph2, f * 1.005, sr);
+            x = std::tanh((1.5 + 3 * ps()) * x);
+            double v = 0.5 + 0.5 * std::sin(2 * M_PI * rate * t);
+            double y = a.band(x, 220 + 380 * v, 5 + 6 * ps(), sr) + 0.8 * b.band(x, 650 + 700 * (1 - v), 7, sr);
+            double gate = pat[step] ? 1.0 : 0.08; gs = gate + (gs - gate) * gk;
+            mono[i] = y * gs * std::pow(std::sin(M_PI * pos), 0.3); }
+        delayFb = 0.2;
+    }
+    void abyss() {          // detuned low saws + fifth, slow resonant filter breathing, swells over the length
+        double ph[6] = { 0, .2, .4, .6, .1, .5 }, f0 = note(0, 2), f5 = note(4, 2); SVF fl, fr;
+        double rate = (0.5 + 2 * ps()) / bar;
+        for (size_t i = 0; i < N; ++i) { double t = i / sr, pos = (double)i / N;
+            double drift = 1 + 0.004 * ps() * std::sin(2 * M_PI * 0.13 * t);
+            double l = blepSaw(ph[0], f0 * 0.997 * drift, sr) + blepSaw(ph[1], f0 * 1.003, sr) + 0.7 * blepSaw(ph[2], f5 * drift, sr);
+            double r = blepSaw(ph[3], f0 * 1.002, sr) + blepSaw(ph[4], f0 * 0.996 * drift, sr) + 0.7 * blepSaw(ph[5], f5 * 1.004, sr);
+            double fc = 150 + (500 + 600 * ps()) * (0.5 - 0.5 * std::cos(2 * M_PI * rate * t));
+            double env = std::pow(std::sin(M_PI * pos), 1.1) / 3;
+            L[i] = fl.low(l, fc, 2 + 4 * ps(), sr) * env; R[i] = fr.low(r, fc * 1.03, 2 + 4 * ps(), sr) * env; }
+        stereoDone = true; delayFb = 0.1; reverbAmt = 0.2;
+    }
+    void machine() {        // noise through tuned comb filters (metal), gated in a 16th groove with accents
+        std::normal_distribution<double> g(0, 1); double f = note(rndi(0, 4), 3); size_t D = std::max<size_t>(2, (size_t)(sr / f));
+        std::vector<double> comb(D, 0.0), comb2(D * 3 / 2 + 1, 0.0); size_t w = 0, w2 = 0; double fb = 0.86 + 0.1 * ps(), lp = 0;
+        std::vector<int> pat(16); for (int k = 0; k < 16; ++k) pat[k] = (k % 4 == 2) ? 2 : (rnd() < 0.35 + 0.35 * ps() ? 1 : 0);
+        int hold = 1 + (int)(ps() * 6); double held = 0; int cnt = 0;
+        for (size_t i = 0; i < N; ++i) { double t = i / sr; int step = (int)(t / s16) % 16; double ts = std::fmod(t, s16);
+            double env = pat[step] ? std::exp(-ts / (pat[step] == 2 ? 0.09 : 0.04)) : 0.0;
+            double x = g(rng) * env;
+            if (cnt++ % hold == 0) held = x; x = held;                    // sample-rate crush grows with PSYCH
+            lp += 0.35 * (x - lp);
+            double y = lp + fb * comb[w]; comb[w] = y; w = (w + 1) % D;
+            double y2 = lp + (fb - 0.05) * comb2[w2]; comb2[w2] = y2; w2 = (w2 + 1) % comb2.size();
+            mono[i] = std::tanh(0.25 * (y + 0.7 * y2)); }
+        delayFb = 0.25; reverbAmt = 0.1;
+    }
+    void ghosts() {         // dark whispered vowels and a low moan gliding between scale notes
+        std::normal_distribution<double> g(0, 1); SVF a, b, c; double ph = 0, f = note(0, 3), ft = f;
+        double rate = (0.5 + 2 * ps()) / bar; double next = 0;
+        for (size_t i = 0; i < N; ++i) { double t = i / sr, pos = (double)i / N;
+            if (t >= next) { ft = note(rndi(0, 5), 3); next = t + bar * (0.5 + rnd()); }
+            f += (ft - f) * 0.00008; ph += 2 * M_PI * f / sr;
+            double v = 0.5 + 0.5 * std::sin(2 * M_PI * rate * t), n = g(rng);
+            double whisper = a.band(n, 350 + 350 * v, 9, sr) + 0.8 * b.band(n, 900 + 600 * (1 - v), 11, sr);
+            double moan = c.low(std::sin(ph) + 0.3 * std::sin(2 * ph), 900, 1, sr) * (0.4 + 0.4 * ps());
+            double swell = 0.35 + 0.65 * std::pow(0.5 + 0.5 * std::sin(2 * M_PI * t / (bar * 1.5) - 1.5), 2.0);
+            mono[i] = (whisper * 0.6 + moan) * swell * std::pow(std::sin(M_PI * pos), 0.4); }
+        delayFb = 0.3; reverbAmt = 0.35;
+    }
+    void gong() {           // low inharmonic gongs with slow beating
+        static const double part[] = { 1, 1.51, 2.0, 2.76, 3.58, 4.4 }; int hits = 1 + (int)(ps() * 2.5);
+        for (int h = 0; h < hits; ++h) { double f = note(rndi(0, 4), 2) * (h ? 2 : 1), dur = std::min((double)N / sr, 2.5 * bar);
+            std::vector<double> s(at(dur));
+            for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, v = 0;
+                for (int q = 0; q < 6; ++q) v += std::sin(2 * M_PI * f * part[q] * t * (1 + 0.0015 * q * std::sin(2 * M_PI * 0.7 * t))) * std::exp(-t / (1.6 / (1 + 0.5 * q))) / (1 + 0.6 * q);
+                s[i] = v * (1 - std::exp(-t / 0.004)); }
+            fade(s, at(0.002), at(0.05)); add(mono, at(h * p.lengthBars * bar / std::max(1, hits)), s, h ? 0.6 : 1.0); }
+        reverbAmt = 0.4; delayFb = 0.1;
+    }
+
     void lowpassAll(double fc) { Biquad b = Biquad::lp(fc, sr); for (auto& v : mono) v = b(v); }
     void smoothGate() { Biquad b = Biquad::lp(8000, sr); for (auto& v : mono) v = b(v); }
     void delayAndSpace() {
-        double amount = p.space;                                   // tempo-synced dotted-1/8 ping-pong + small reverb
-        size_t D = at(beat * 0.75); double fb = std::min(0.75, delayFb * (0.6 + 0.8 * amount)); double mix = 0.15 + 0.4 * amount;
+        double amount = p.space;                                   // SPACE 0 = dry and close, 1 = long ping-pong + big reverb
+        size_t D = at(beat * 0.75); double fb = std::min(0.82, (0.15 + delayFb) * 1.5 * amount); double mix = 0.75 * amount;
         std::vector<double> dl(D, 0.0), dr(D, 0.0); size_t w = 0;
         Biquad lpL = Biquad::lp(5000, sr), lpR = Biquad::lp(5000, sr);
         for (size_t i = 0; i < N; ++i) { double ol = dl[w], orr = dr[w];
             dl[w] = (L[i] + R[i]) * 0.5 + lpR(orr) * fb; dr[w] = lpL(ol) * fb; w = (w + 1) % D;
             L[i] += mix * ol; R[i] += mix * orr; }
-        if (reverbAmt * amount > 0.01) { double m = reverbAmt * (0.5 + amount); reverb(L, m, 1.0); reverb(R, m, 1.07); }
+        double m = std::min(0.6, (0.2 + reverbAmt) * amount * amount * 1.2);
+        if (m > 0.01) { reverb(L, m, 1.0 + 0.4 * amount); reverb(R, m, 1.07 + 0.4 * amount); }
+    }
+    // PSYCH layer on every sound: a tempo-synced stereo phaser and a pitch wobble that grow with PSYCH.
+    void psychLayer() {
+        double amt = std::clamp((ps() - 0.15) / 0.85, 0.0, 1.0); if (amt <= 0) return;
+        double rate = (1.0 + 7.0 * amt) / bar;                     // one sweep per bar ... 8 per bar
+        double zl[6] = { 0 }, zr[6] = { 0 }; size_t D = at(0.012); std::vector<double> bl(D + 2, 0.0), br(D + 2, 0.0); size_t w = 0;
+        for (size_t i = 0; i < N; ++i) { double t = i / sr, l1 = 0.5 + 0.5 * std::sin(2 * M_PI * rate * t), l2 = 0.5 + 0.5 * std::sin(2 * M_PI * rate * t + 1.6);
+            auto ph = [&](double x, double* z, double lfo) { double fc = 250 + 4000 * lfo * lfo, tn = std::tan(M_PI * fc / sr), g = (tn - 1) / (tn + 1);
+                for (int s = 0; s < 6; ++s) { double o = g * x + z[s]; z[s] = x - g * o; x = o; } return x; };
+            double pl = ph(L[i], zl, l1), pr = ph(R[i], zr, l2);
+            // vibrato: a short modulated delay = pitch wobble
+            bl[w] = L[i]; br[w] = R[i];
+            double d = (0.5 + 0.45 * std::sin(2 * M_PI * rate * 0.5 * t)) * D * amt; double rp = (double) w - d; while (rp < 0) rp += bl.size();
+            size_t i0 = (size_t) rp % bl.size(), i1 = (i0 + 1) % bl.size(); double fr = rp - std::floor(rp);
+            double vl = bl[i0] * (1 - fr) + bl[i1] * fr, vr = br[i0] * (1 - fr) + br[i1] * fr; w = (w + 1) % bl.size();
+            double mix = 0.7 * amt;
+            L[i] = (1 - mix) * vl + mix * (vl + pl) * 0.7; R[i] = (1 - mix) * vr + mix * (vr + pr) * 0.7; }
     }
     void reverb(std::vector<double>& x, double mix, double size) {
         static const int cd[] = { 1557, 1617, 1491, 1422, 1277, 1356 }; static const double cg[] = { .84, .83, .85, .86, .87, .86 };
@@ -336,7 +429,7 @@ private:
     }
     Stereo finish() {
         // ear candy sits above kick & bass (250 Hz); risers 150 Hz; booms and sub drops keep their low end
-        double hpf = keepsLowEnd(p.family) ? 25 : isTransition(p.family) ? 150 : 250;
+        double hpf = keepsLowEnd(p.family) ? 25 : isTransition(p.family) ? 150 : isDark(p.family) ? 90 : 250;
         Biquad hl = Biquad::hp(hpf, sr), hr = Biquad::hp(hpf, sr), hl2 = Biquad::hp(hpf, sr), hr2 = Biquad::hp(hpf, sr);
         double tc = 3000 * std::pow(16000.0 / 3000.0, p.tone); Biquad tl = Biquad::lp(tc, sr), tr = Biquad::lp(tc, sr);
         for (size_t i = 0; i < N; ++i) { L[i] = tl(hl2(hl(L[i]))); R[i] = tr(hr2(hr(R[i]))); }

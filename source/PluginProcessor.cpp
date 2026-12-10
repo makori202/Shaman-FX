@@ -22,6 +22,7 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "length", 1 }, "Length", StringArray { "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" }, 1));
     p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "sub", 1 }, "Sub", false));
     p.push_back(std::make_unique<AudioParameterInt>(ParameterID { "variation", 1 }, "Variation", 0, 99, 0));
+    p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "oneshot", 1 }, "One Shot", false));   // off = HOLD: key up stops the sound
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "volume", 1 }, "Volume", NormalisableRange<float>(-24, 6), 0.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1) + " dB"; })));
     return { p.begin(), p.end() };
@@ -54,11 +55,12 @@ shamanfx::SoundParams ShamanFXProcessor::currentSound() const {
     shamanfx::SoundParams sp = shamanfx::presets()[(size_t) jlimit(0, shamanfx::numPresets() - 1, currentPreset())].sp;
     sp.key = (int) v("key"); sp.scale = (int) v("scale"); sp.psych = v("psych"); sp.tone = v("tone"); sp.space = v("space");
     sp.lengthBars = kLengths[jlimit(0, 4, (int) v("length"))]; sp.sub = v("sub") > 0.5f; sp.seed += (unsigned) v("variation") * 7919u;
-    sp.bpm = hostBpm.load(); return sp;
+    sp.bpm = hostBpm.load(); sp.tone = 1.0;   // TONE is a live filter on the output (instant); the render stays bright
+    return sp;
 }
 shamanfx::SoundParams ShamanFXProcessor::padSound(int pad) const {   // pads play their preset as saved, in the current key
     shamanfx::SoundParams sp = shamanfx::presets()[(size_t) jlimit(0, shamanfx::numPresets() - 1, pads[(size_t) pad])].sp;
-    sp.key = (int) apvts.getRawParameterValue("key")->load(); sp.bpm = hostBpm.load(); return sp;
+    sp.key = (int) apvts.getRawParameterValue("key")->load(); sp.bpm = hostBpm.load(); sp.tone = 1.0; return sp;
 }
 
 void ShamanFXProcessor::selectPreset(int index) {        // message thread
@@ -68,27 +70,29 @@ void ShamanFXProcessor::selectPreset(int index) {        // message thread
     auto set = [this](const char* id, float plain) { if (auto* p = apvts.getParameter(id)) p->setValueNotifyingHost(p->convertTo0to1(plain)); };
     set("preset", (float) index); set("scale", (float) sp.scale); set("psych", (float) sp.psych); set("tone", (float) sp.tone);
     set("space", (float) sp.space); set("sub", sp.sub ? 1.0f : 0.0f); set("variation", 0);
+    previewWant = renderVersion.load() + 1;                            // a preview waits for this preset's render
     int li = 0; for (int i = 0; i < 5; ++i) if (kLengths[i] == sp.lengthBars) li = i; set("length", (float) li);
     requestRender();
 }
 void ShamanFXProcessor::parameterChanged(const String& id, float) {
     if (id == "preset" && !loadingState) triggerAsyncUpdate();   // host automation / MIDI-mapped knob browses presets
-    requestRender();
+    if (id != "tone") requestRender();
 }
 void ShamanFXProcessor::handleAsyncUpdate() { if (currentPreset() != appliedPreset) selectPreset(currentPreset()); }
 
 void ShamanFXProcessor::run() {
     while (!threadShouldExit()) {
-        wait(200);
+        wait(100);
         int want = renderVersion.load(); if (want == renderedVersion) continue;
-        renderedVersion = want; rendering = true;
+        wait(12);                                                      // let a knob turn settle for a moment
+        want = renderVersion.load(); renderedVersion = want; rendering = true;
         shamanfx::Gen g(sampleRateA.load());
         auto main = std::make_shared<shamanfx::Stereo>(g.render(currentSound()));
-        { std::lock_guard<std::mutex> l(bufLock); mainBuf = main; }
+        { std::lock_guard<std::mutex> l(bufLock); mainBuf = main; mainVersion = want; }
         for (int p = 0; p < numPads && !threadShouldExit(); ++p) {
             if (renderVersion.load() != want) break;                 // settings changed again: start over
             auto b = std::make_shared<shamanfx::Stereo>(g.render(padSound(p)));
-            std::lock_guard<std::mutex> l(bufLock); padBuf[(size_t) p] = b;
+            std::lock_guard<std::mutex> l(bufLock); padBuf[(size_t) p] = b; padVersion[(size_t) p] = want;
         }
         rendering = false;
     }
@@ -97,49 +101,85 @@ void ShamanFXProcessor::run() {
 void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& midi) {
     ScopedNoDenormals nd;
     buffer.clear();
-    if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) if (auto b = pos->getBpm())
-        if (std::abs(*b - hostBpm.load()) > 0.01 && *b > 20 && *b < 400) { hostBpm = *b; requestRender(); }
-
-    auto startVoice = [this](Buffer b, float gain) {
-        if (!b) return;
-        for (auto& v : voices) if (!v.active) { v.buf = std::move(b); v.pos = 0; v.gain = gain; v.active = true; return; }
-        voices[0].buf = std::move(b); voices[0].pos = 0; voices[0].gain = gain; voices[0].active = true;   // steal
-    };
-    std::unique_lock<std::mutex> lk(bufLock, std::try_to_lock);   // never block the audio thread
-    const int n = buffer.getNumSamples();
-    struct Ev { int t; Buffer b; float g; };
-    std::array<Ev, 64> evs; size_t ne = 0;                         // fixed size: no allocation on the audio thread
-    auto push = [&](int t, const Buffer& b, float g) { if (ne < evs.size()) evs[ne++] = { t, b, g }; };
-    if (lk.owns_lock()) {
-        if (previewRequest.exchange(false)) { push(0, mainBuf, 1.0f); mainFlash = 6; }
-        int mask = padPreviewMask.exchange(0);
-        for (int p = 0; p < numPads; ++p) if (mask & (1 << p)) { push(0, padBuf[(size_t) p], 1.0f); padFlash[(size_t) p] = 6; }
-        for (const auto m : midi) {
-            auto msg = m.getMessage(); if (!msg.isNoteOn()) continue;
-            int note = msg.getNoteNumber(); float g = 0.5f + 0.5f * msg.getVelocity() / 127.0f;
-            if (note >= firstPadNote && note < firstPadNote + numPads) { int p = note - firstPadNote; push(m.samplePosition, padBuf[(size_t) p], g); padFlash[(size_t) p] = 6; }
-            else { push(m.samplePosition, mainBuf, g); mainFlash = 6; }
-        }
-        lk.unlock();
+    bool stopAll = stopRequest.exchange(false);
+    if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) {
+        if (auto b = pos->getBpm()) if (std::abs(*b - hostBpm.load()) > 0.01 && *b > 20 && *b < 400) { hostBpm = *b; requestRender(); }
+        bool playing = pos->getIsPlaying(); if (wasPlaying && !playing) stopAll = true; wasPlaying = playing;   // transport stop = silence
     }
+    const bool hold = apvts.getRawParameterValue("oneshot")->load() < 0.5f;   // HOLD: releasing the key stops the sound
+    if (stopAll) for (auto& v : voices) if (v.active) v.release = true;
+
+    // Pick up freshly rendered sounds: playing voices switch to the new version with a short crossfade,
+    // so turning a knob changes what you hear right now.
+    std::unique_lock<std::mutex> lk(bufLock, std::try_to_lock);   // never block the audio thread
+    if (lk.owns_lock()) {
+        for (auto& v : voices) { if (!v.active || v.release) continue;
+            const Buffer& now = v.source < 0 ? mainBuf : padBuf[(size_t) v.source];
+            if (now && now != v.buf && v.xf == 0) { v.old = v.buf; v.oldPos = v.pos; v.buf = now; v.xf = kXfade; } }
+    }
+    auto startVoice = [this](int t0, const Buffer& b, float gain, int source, int note) {
+        if (!b) return;
+        Voice* slot = nullptr; for (auto& v : voices) if (!v.active) { slot = &v; break; }
+        if (!slot) { slot = &voices[0]; for (auto& v : voices) if (v.pos > slot->pos) slot = &v; }   // steal the oldest
+        *slot = Voice(); slot->buf = b; slot->gain = gain; slot->active = true; slot->source = source; slot->note = note; (void) t0;
+    };
+    struct Ev { int t; int kind; int note; float g; };                // kind: 0 on main, 1 on pad, 2 off, 3 preview
+    std::array<Ev, 64> evs; size_t ne = 0;
+    auto push = [&](Ev e) { if (ne < evs.size()) evs[ne++] = e; };
+    if (previewRequest.load() && lk.owns_lock() && mainVersion >= previewWant.load()) {   // wait until the NEW sound is ready
+        previewRequest = false;
+        for (auto& v : voices) if (v.active && v.note == -1 && v.source < 0) v.release = true;          // the old preview stops
+        push({ 0, 3, -1, 1.0f }); mainFlash = 6;
+    }
+    int mask = padPreviewMask.exchange(0);
+    for (int p = 0; p < numPads; ++p) if (mask & (1 << p)) { push({ 0, 1, firstPadNote + p, 1.0f }); padFlash[(size_t) p] = 6; padHeldByMouse[(size_t) p] = true; }
+    for (const auto m : midi) {
+        auto msg = m.getMessage(); int note = msg.getNoteNumber();
+        if (msg.isNoteOn()) { float g = 0.5f + 0.5f * msg.getVelocity() / 127.0f;
+            bool pad = note >= firstPadNote && note < firstPadNote + numPads;
+            push({ m.samplePosition, pad ? 1 : 0, note, g }); if (pad) padFlash[(size_t) (note - firstPadNote)] = 6; else mainFlash = 6; }
+        else if (msg.isNoteOff()) push({ m.samplePosition, 2, note, 0 });
+        else if (msg.isAllNotesOff() || msg.isAllSoundOff()) for (auto& v : voices) v.release = true;
+    }
+    Buffer mb, pb[numPads];
+    if (lk.owns_lock()) { mb = mainBuf; for (int p = 0; p < numPads; ++p) pb[p] = padBuf[(size_t) p]; lk.unlock(); }
+
     const float target = Decibels::decibelsToGain(apvts.getRawParameterValue("volume")->load());
+    const float toneT = apvts.getRawParameterValue("tone")->load();
     float* L = buffer.getWritePointer(0); float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
+    const float relStep = 1.0f / (0.04f * (float) sampleRateA.load());     // 40 ms release: stops without a click
+    const double srd = sampleRateA.load();
     size_t e = 0;
-    for (int i = 0; i < n; ++i) {
-        while (e < ne && evs[e].t <= i) { startVoice(evs[e].b, evs[e].g); ++e; }
+    for (int i = 0, nS = buffer.getNumSamples(); i < nS; ++i) {
+        while (e < ne && evs[e].t <= i) { const Ev& ev = evs[e++];
+            if (ev.kind == 0 || ev.kind == 3) startVoice(i, mb, ev.g, -1, ev.note);
+            else if (ev.kind == 1) startVoice(i, pb[ev.note - firstPadNote], ev.g, ev.note - firstPadNote, ev.note);
+            else if (hold) for (auto& v : voices) if (v.active && v.note == ev.note) v.release = true; }
         volGain += (target - volGain) * 0.001f;
+        toneS += (toneT - toneS) * 0.0015f;
+        if ((i & 31) == 0) {   // TONE: 300 Hz (dark) to 18 kHz (open)
+            double fc = 300.0 * std::pow(18000.0 / 300.0, (double) toneS); toneG = (float) std::tan(M_PI * std::min(fc, srd * 0.45) / srd); }
         float l = 0, r = 0;
         for (auto& v : voices) { if (!v.active) continue;
             if (v.pos >= v.buf->size()) { v.active = false; continue; }
-            l += v.buf->L[v.pos] * v.gain; r += v.buf->R[v.pos] * v.gain; ++v.pos; }
-        l *= volGain; r *= volGain;
+            float vl = v.buf->L[v.pos], vr = v.buf->R[v.pos];
+            if (v.xf > 0) {                                           // crossfade old render -> new render
+                float w = (float) v.xf / kXfade, ol = 0, orr = 0;
+                if (v.old && v.oldPos < v.old->size()) { ol = v.old->L[v.oldPos]; orr = v.old->R[v.oldPos]; }
+                vl = vl * (1 - w) + ol * w; vr = vr * (1 - w) + orr * w; ++v.oldPos; if (--v.xf == 0) v.old.reset(); }
+            if (v.release) { v.env -= relStep; if (v.env <= 0) { v.active = false; v.buf.reset(); v.old.reset(); continue; } }
+            l += vl * v.gain * v.env; r += vr * v.gain * v.env; ++v.pos; }
+        // live TONE: 2-pole TPT low-pass, smooth under modulation
+        auto lp = [&](float x, float* z) { float g = toneG, k = 1.414f, a1 = 1 / (1 + g * (g + k));
+            float v3 = x - z[1], v1 = a1 * z[0] + g * a1 * v3, v2 = z[1] + g * v1; z[0] = 2 * v1 - z[0]; z[1] = 2 * v2 - z[1]; return v2; };
+        l = lp(l, zl) * volGain; r = lp(r, zr) * volGain;
         auto sc = [](float x) { float a = std::abs(x); return a < 0.9f ? x : std::copysign(0.9f + 0.099f * std::tanh((a - 0.9f) / 0.099f), x); };
         L[i] = sc(l); if (R) R[i] = sc(r); else L[i] = sc(0.5f * (l + r));
     }
 }
 
 File ShamanFXProcessor::renderToWavFile() {
-    auto sp = currentSound();
+    auto sp = currentSound(); sp.tone = apvts.getRawParameterValue("tone")->load();   // the file sounds like what you hear
     shamanfx::Gen g(48000); auto s = g.render(sp);
     String name = String(shamanfx::presets()[(size_t) currentPreset()].name) + " " + keyName(sp.key) + " " + String(roundToInt(sp.bpm)) + "bpm";
     name = File::createLegalFileName("SHAMAN FX - " + name + ".wav");

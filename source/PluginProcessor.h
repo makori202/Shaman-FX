@@ -44,7 +44,8 @@ public:
     int currentPreset() const;
     void selectPreset(int index);                     // loads the preset's sound settings into the knobs
     shamanfx::SoundParams currentSound() const;       // what the knobs say right now
-    void preview() { previewRequest = true; }
+    void preview() { if (previewWant.load() <= mainVersion.load()) previewWant = mainVersion.load(); previewRequest = true; }
+    void stopAll() { stopRequest = true; }
     void previewPad(int p) { padPreviewMask |= (1 << p); }
     std::atomic<int> padPreviewMask { 0 };
     juce::File renderToWavFile();                     // for drag & drop into Ableton
@@ -55,6 +56,7 @@ public:
     std::array<std::atomic<int>, numPads> padFlash {};
     std::atomic<int> mainFlash { 0 };
     std::atomic<bool> rendering { false };
+    int activeVoiceCount() const { int c = 0; for (auto& v : voices) c += v.active; return c; }   // for tests
     double bpm() const { return hostBpm.load(); }
     static juce::String keyName(int k);
 private:
@@ -65,13 +67,16 @@ private:
     void saveGlobalLists(); void loadGlobalLists();
     shamanfx::SoundParams padSound(int pad) const;
 
-    struct Voice { Buffer buf; size_t pos = 0; float gain = 0; bool active = false; };
+    static constexpr int kXfade = 1024;
+    struct Voice { Buffer buf, old; size_t pos = 0, oldPos = 0; int xf = 0; float gain = 0, env = 1; bool active = false, release = false; int source = -1, note = -1; };
     std::array<Voice, 16> voices;
     Buffer mainBuf; std::array<Buffer, numPads> padBuf;
     std::mutex bufLock;                               // guards swapping the shared_ptrs (never held while rendering)
     std::atomic<int> renderVersion { 1 }; int renderedVersion = 0;
     std::atomic<double> hostBpm { 145.0 }, sampleRateA { 44100.0 };
-    std::atomic<bool> previewRequest { false };
+    std::atomic<bool> previewRequest { false }, stopRequest { false }; std::atomic<int> previewWant { 0 }, mainVersion { 0 };
+    std::array<int, numPads> padVersion {}; std::array<bool, numPads> padHeldByMouse {}; bool wasPlaying = false;
+    float toneS = 1.0f, toneG = 1.0f, zl[2] = { 0, 0 }, zr[2] = { 0, 0 };
     int appliedPreset = -1; bool loadingState = false;
     float volGain = 1.0f;
     std::unique_ptr<juce::PropertiesFile> globalProps;

@@ -6,7 +6,7 @@
 
 namespace shamanfx {
 
-struct Preset { std::string name; int category; SoundParams sp; };   // category 0 = Ear Candy, 1 = Risers & Impacts
+struct Preset { std::string name; int category; SoundParams sp; };   // category 0 = Ear Candy, 1 = Risers & Impacts, 2 = Dark
 
 inline const std::vector<Preset>& presets() {
     static const std::vector<Preset> bank = [] {
@@ -35,13 +35,30 @@ inline const std::vector<Preset>& presets() {
                              { "8 Bars Psych", 0.85, 8, 0.7, 0.55 }, { "8 Bars Dark", 0.6, 8, 0.3, 0.5 } };
         const T hits[]   = { { "Short", 0.2, 1, 0.5, 0.3 }, { "Long", 0.4, 2, 0.5, 0.5 }, { "Big", 0.7, 2, 0.6, 0.6 },
                              { "Psych", 0.9, 2, 0.7, 0.7 }, { "Dark", 0.5, 2, 0.25, 0.5 } };
-        for (int f = FirstTransition; f < NumFamilies; ++f) {
+        for (int f = FirstTransition; f < FirstDark; ++f) {
             bool hit = (f == BoomImpact || f == SubDrop || f == CrashImpact || f == Downlifter);
             for (int c = 0; c < 5; ++c) { const T& t = hit ? hits[c] : risers[c];
                 SoundParams sp; sp.family = f; sp.psych = t.psych; sp.lengthBars = t.len; sp.tone = t.tone; sp.space = t.space;
                 sp.scale = Phrygian; sp.seed = 500 + f * 5 + c;
                 v.push_back({ std::string(familyName(f)) + " " + t.n, 1, sp }); }
         }
+        // Dark (v1.1): 8 characters per family. Appended at the end so saved preset numbers never change.
+        const C dark[] = {
+            { "Shadow",  0.25, Minor,            false, 0.45, 0.45, 2 },
+            { "Deep",    0.45, Phrygian,         false, 0.40, 0.55, 2 },
+            { "Ritual",  0.55, PhrygianDominant, false, 0.50, 0.60, 2 },
+            { "Forest",  0.65, Locrian,          false, 0.35, 0.60, 2 },
+            { "Abyss",   0.70, HungarianMinor,   false, 0.30, 0.70, 4 },
+            { "Evil",    0.85, Locrian,          false, 0.45, 0.50, 2 },
+            { "Twisted", 0.95, HungarianMinor,   false, 0.55, 0.65, 2 },
+            { "Sub",     0.50, Phrygian,         true,  0.40, 0.45, 2 },
+        };
+        for (int f = FirstDark; f < NumFamilies; ++f)
+            for (int c = 0; c < 8; ++c) {
+                SoundParams sp; sp.family = f; sp.psych = dark[c].psych; sp.scale = dark[c].scale; sp.sub = dark[c].sub;
+                sp.tone = dark[c].tone; sp.space = dark[c].space; sp.lengthBars = dark[c].len; sp.seed = 900 + f * 8 + c;
+                v.push_back({ std::string(familyName(f)) + " " + dark[c].n, 2, sp });
+            }
         return v;
     }();
     return bank;

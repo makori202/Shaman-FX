@@ -57,14 +57,14 @@ private:
     std::vector<int> familiesForTab() const; std::vector<int> visiblePresets;
 
     ShamanFXProcessor& proc; LnF lnf; juce::Image emblem;
-    juce::TextButton tabCandy { "EAR CANDY" }, tabRisers { "RISERS & IMPACTS" }, tabFav { juce::String(juce::CharPointer_UTF8("\xe2\x98\x85 FAVOURITES")) },
+    juce::TextButton tabCandy { "EAR CANDY" }, tabDark { "DARK" }, tabRisers { "RISERS & IMPACTS" }, tabFav { juce::String(juce::CharPointer_UTF8("\xe2\x98\x85 FAVOURITES")) },
         showHidden { "SHOW HIDDEN" }, prev { juce::String(juce::CharPointer_UTF8("\xe2\x97\x80")) }, next { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6")) },
         play { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6  PLAY")) }, fav { juce::String(juce::CharPointer_UTF8("\xe2\x98\x85")) }, hide { "HIDE" },
-        vary { "VARY" }, sub { "SUB" }, assign { "ASSIGN" };
+        vary { "VARY" }, sub { "SUB" }, assign { "ASSIGN" }, stop { "STOP" }, oneshot { "ONE SHOT" };
     juce::ListBox familyList, presetList;
     juce::ComboBox keyBox, scaleBox, lengthBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, scaleAtt, lengthAtt;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt;
     Knob psych, tone, space, volume;
     DragButton drag;
     std::vector<std::unique_ptr<Pad>> pads;
