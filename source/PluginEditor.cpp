@@ -89,6 +89,7 @@ void Pad::paint(Graphics& g) {
     g.setFont(sansFont(11.5f)); g.setColour(lavender);
     g.drawFittedText(String(name), r.reduced(8, 8).withTrimmedTop(18).toNearestInt(), Justification::bottomLeft, 3, 0.9f);
 }
+void Pad::mouseUp(const MouseEvent&) { if (!(assignMode && assignMode())) proc.releasePad(idx); }
 void Pad::mouseDown(const MouseEvent&) {
     if (assignMode && assignMode()) proc.assignPad(idx, proc.currentPreset()); else proc.previewPad(idx);
     repaint();
@@ -110,6 +111,20 @@ void DragButton::mouseDrag(const MouseEvent& e) {
 }
 
 // ------------------------------------------------------------------ list models
+static const int kFav = 99;
+static const std::vector<int>& catOrder() { static const std::vector<int> o = { shamanfx::CatEarCandy, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatTribal,
+    shamanfx::CatSciFi, shamanfx::CatArps, shamanfx::CatAtmos, shamanfx::CatPerc, shamanfx::CatRisers, kFav }; return o; }
+struct Panel::CategoryModel : public ListBoxModel {
+    Panel& p; explicit CategoryModel(Panel& o) : p(o) {}
+    int getNumRows() override { return (int) catOrder().size(); }
+    void paintListBoxItem(int row, Graphics& g, int w, int h, bool sel) override {
+        if (row >= getNumRows()) return; int c = catOrder()[(size_t) row];
+        if (sel) { g.setColour(raised); g.fillRoundedRectangle(2.0f, 1.0f, w - 4.0f, h - 2.0f, 3); g.setColour(gold); g.fillRect(2, 4, 3, h - 8); }
+        bool fav = c == kFav; g.setFont(fav ? monoFont(13.0f) : silk(11.5f)); g.setColour(sel ? gold : fav ? gold.withAlpha(0.8f) : lavender);
+        g.drawText(fav ? String(CharPointer_UTF8("\xe2\x98\x85 Favourites")) : String(shamanfx::categoryName(c)).toUpperCase(), 12, 0, w - 14, h, Justification::centredLeft);
+    }
+    void selectedRowsChanged(int row) override { if (!p.syncing && row >= 0 && row < getNumRows()) p.setTab(catOrder()[(size_t) row]); }
+};
 struct Panel::FamilyModel : public ListBoxModel {
     Panel& p; explicit FamilyModel(Panel& o) : p(o) {}
     int getNumRows() override { return (int) p.familiesForTab().size(); }
@@ -129,7 +144,8 @@ struct Panel::PresetModel : public ListBoxModel {
         if (sel) { g.setColour(raised); g.fillRoundedRectangle(2.0f, 1.0f, w - 4.0f, h - 2.0f, 3); g.setColour(gold); g.fillRect(2, 4, 3, h - 8); }
         bool hid = p.proc.hidden.count(idx) > 0;
         g.setFont(sansFont(13.0f)); g.setColour(hid ? dim.withAlpha(0.6f) : sel ? gold : lavender);
-        g.drawText(String(shamanfx::presets()[(size_t) idx].name), 12, 0, w - 40, h, Justification::centredLeft);
+        const auto& pr = shamanfx::presets()[(size_t) idx];
+        g.drawText(String(p.tab == 99 ? pr.name : pr.shortName), 12, 0, w - 40, h, Justification::centredLeft);
         if (p.proc.favourites.count(idx)) { g.setFont(monoFont(14.0f)); g.setColour(gold); g.drawText(String(CharPointer_UTF8("\xe2\x98\x85")), w - 28, 0, 20, h, Justification::centred); }
     }
     void selectedRowsChanged(int row) override { if (!p.syncing && row >= 0 && row < (int) p.visiblePresets.size()) p.choose(p.visiblePresets[(size_t) row], true); }
@@ -138,7 +154,7 @@ struct Panel::PresetModel : public ListBoxModel {
 
 std::vector<int> Panel::familiesForTab() const {
     std::vector<int> v;
-    if (tab == 3) { v.push_back(-1); return v; }
+    if (tab == kFav) { v.push_back(-1); return v; }
     for (int f = 0; f < shamanfx::NumFamilies; ++f) if (shamanfx::categoryOf(f) == tab) v.push_back(f);
     return v;
 }
@@ -147,7 +163,7 @@ void Panel::rebuildPresetList(bool keepSelection) {
     for (int i = 0; i < shamanfx::numPresets(); ++i) {
         const auto& pr = shamanfx::presets()[(size_t) i];
         bool hid = proc.hidden.count(i) > 0; if (hid && !showHidden.getToggleState()) continue;
-        if (tab == 3) { if (proc.favourites.count(i)) visiblePresets.push_back(i); }
+        if (tab == kFav) { if (proc.favourites.count(i)) visiblePresets.push_back(i); }
         else if (pr.sp.family == family) visiblePresets.push_back(i);
     }
     presetList.updateContent(); syncing = true;
@@ -156,8 +172,9 @@ void Panel::rebuildPresetList(bool keepSelection) {
     syncing = false; presetList.repaint(); (void) keepSelection;
 }
 void Panel::setTab(int t) {
-    tab = t; tabCandy.setToggleState(t == 0, dontSendNotification); tabRisers.setToggleState(t == 1, dontSendNotification);
-    tabDark.setToggleState(t == 2, dontSendNotification); tabFav.setToggleState(t == 3, dontSendNotification);
+    tab = t; syncing = true;
+    for (size_t i = 0; i < catOrder().size(); ++i) if (catOrder()[i] == t) categoryList.selectRow((int) i, true, true);
+    syncing = false;
     auto fams = familiesForTab(); int cur = shamanfx::presets()[(size_t) proc.currentPreset()].sp.family;
     family = fams[0]; for (auto f : fams) if (f == cur) family = f;
     familyList.updateContent(); syncing = true;
@@ -170,13 +187,13 @@ void Panel::step(int dir) {                     // previous / next inside what t
     for (int i = 0; i < shamanfx::numPresets(); ++i) {
         const auto& pr = shamanfx::presets()[(size_t) i];
         if (proc.hidden.count(i) && !showHidden.getToggleState()) continue;
-        if (tab == 3 ? proc.favourites.count(i) > 0 : pr.category == tab) order.push_back(i);
+        if (tab == kFav ? proc.favourites.count(i) > 0 : pr.category == tab) order.push_back(i);
     }
     if (order.empty()) return;
     auto it = std::find(order.begin(), order.end(), proc.currentPreset());
     int pos = it == order.end() ? 0 : (int) ((it - order.begin()) + dir + (int) order.size()) % (int) order.size();
     int target = order[(size_t) pos]; choose(target, true);
-    if (tab != 3) setTab(tab); else rebuildPresetList();
+    if (tab != kFav) setTab(tab); else rebuildPresetList();
 }
 
 // ------------------------------------------------------------------ panel
@@ -187,11 +204,11 @@ Panel::Panel(ShamanFXProcessor& p)
     emblem = ImageCache::getFromMemory(BinaryData::emblem_png, BinaryData::emblem_pngSize);
     famModel = std::make_unique<FamilyModel>(*this); preModel = std::make_unique<PresetModel>(*this);
     familyList.setModel(famModel.get()); presetList.setModel(preModel.get());
-    familyList.setRowHeight(24); presetList.setRowHeight(26);
-    for (auto* c : std::initializer_list<Component*> { &familyList, &presetList, &keyBox, &scaleBox, &lengthBox, &psych, &tone, &space, &volume, &drag,
-                                                      &tabCandy, &tabRisers, &tabDark, &tabFav, &stop, &oneshot, &showHidden, &prev, &next, &play, &fav, &hide, &vary, &sub, &assign })
+    catModel = std::make_unique<CategoryModel>(*this); categoryList.setModel(catModel.get()); categoryList.setRowHeight(30);
+    familyList.setRowHeight(26); presetList.setRowHeight(26);
+    for (auto* c : std::initializer_list<Component*> { &categoryList, &familyList, &presetList, &octBox, &keyBox, &scaleBox, &lengthBox, &psych, &tone, &space, &volume, &drag,
+                                                      &stop, &oneshot, &showHidden, &prev, &next, &play, &fav, &hide, &vary, &sub, &assign })
         addAndMakeVisible(c);
-    tabCandy.onClick = [this] { setTab(0); }; tabRisers.onClick = [this] { setTab(1); }; tabDark.onClick = [this] { setTab(2); }; tabFav.onClick = [this] { setTab(3); };
     showHidden.setClickingTogglesState(true); showHidden.onClick = [this] { rebuildPresetList(); };
     assign.setClickingTogglesState(true); assign.onClick = [this] { for (auto& pd : pads) pd->repaint(); };
     prev.onClick = [this] { step(-1); }; next.onClick = [this] { step(1); };
@@ -203,6 +220,8 @@ Panel::Panel(ShamanFXProcessor& p)
     sub.setClickingTogglesState(true);
     StringArray keys; for (int k = 0; k < 12; ++k) keys.add(ShamanFXProcessor::keyName(k));
     keyBox.addItemList(keys, 1);
+    octBox.addItemList({ "-2 oct", "-1 oct", "0 oct", "+1 oct", "+2 oct" }, 1);
+    octAtt = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(p.apvts, "octave", octBox);
     for (int s = 0; s < shamanfx::NumScales; ++s) scaleBox.addItem(shamanfx::scaleName(s), s + 1);
     lengthBox.addItemList({ "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" }, 1);
     keyAtt = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(p.apvts, "key", keyBox);
@@ -218,15 +237,14 @@ Panel::Panel(ShamanFXProcessor& p)
     shownPreset = p.currentPreset();
     startTimerHz(30);
 }
-Panel::~Panel() { setLookAndFeel(nullptr); familyList.setModel(nullptr); presetList.setModel(nullptr); }
+Panel::~Panel() { setLookAndFeel(nullptr); categoryList.setModel(nullptr); familyList.setModel(nullptr); presetList.setModel(nullptr); }
 
 void Panel::resized() {
     prev.setBounds(552, 28, 36, 44); next.setBounds(944, 28, 36, 44);
-    tabCandy.setBounds(62, 128, 116, 28); tabDark.setBounds(184, 128, 80, 28); tabRisers.setBounds(270, 128, 168, 28); tabFav.setBounds(444, 128, 126, 28);
     showHidden.setBounds(486, 104, 84, 20);
-    familyList.setBounds(62, 166, 170, 290); presetList.setBounds(240, 166, 330, 290);
+    categoryList.setBounds(62, 150, 140, 306); familyList.setBounds(210, 150, 150, 306); presetList.setBounds(368, 150, 202, 306);
     psych.setBounds(596, 126, 90, 112); tone.setBounds(686, 126, 90, 112); space.setBounds(776, 126, 90, 112); volume.setBounds(880, 126, 100, 112);
-    keyBox.setBounds(598, 264, 80, 28); scaleBox.setBounds(686, 264, 158, 28); lengthBox.setBounds(852, 264, 126, 28);
+    keyBox.setBounds(598, 264, 66, 28); octBox.setBounds(670, 264, 78, 28); scaleBox.setBounds(754, 264, 128, 28); lengthBox.setBounds(888, 264, 90, 28);
     sub.setBounds(598, 318, 80, 32); vary.setBounds(684, 318, 90, 32); oneshot.setBounds(780, 318, 104, 32);
     play.setBounds(598, 376, 88, 72); stop.setBounds(692, 376, 60, 72); drag.setBounds(758, 376, 120, 72); fav.setBounds(884, 376, 44, 72); hide.setBounds(934, 376, 44, 72);
     assign.setBounds(888, 480, 92, 24);
@@ -256,8 +274,7 @@ void Panel::paint(Graphics& g) {
     g.setFont(monoFont(17.0f)); g.setColour(gold);
     g.drawFittedText(String(pr.name) + (proc.favourites.count(proc.currentPreset()) ? String(CharPointer_UTF8(" \xe2\x98\x85")) : String()), d.reduced(12, 6).withHeight(24).toNearestInt(), Justification::centredLeft, 1);
     g.setFont(monoFont(11.0f)); g.setColour(violetBright);
-    static const char* cats[] = { "EAR CANDY", "RISERS & IMPACTS", "DARK" };
-    String info = String(cats[jlimit(0, 2, pr.category)]) + "  " + String(CharPointer_UTF8("\xc2\xb7")) + "  " + ShamanFXProcessor::keyName(sp.key) + " "
+    String info = String(shamanfx::categoryName(pr.category)).toUpperCase() + (sp.octave ? "  " + String(sp.octave > 0 ? "+" : "") + String(sp.octave) + " OCT" : String()) + "  " + String(CharPointer_UTF8("\xc2\xb7")) + "  " + ShamanFXProcessor::keyName(sp.key) + " "
                 + shamanfx::scaleName(sp.scale) + "  " + String(CharPointer_UTF8("\xc2\xb7")) + "  " + String(roundToInt(sp.bpm)) + " BPM" + (proc.rendering ? "  ..." : "");
     g.drawText(info, d.reduced(12, 6).withTrimmedTop(26).toNearestInt(), Justification::centredLeft);
     g.setColour(Colour(0xff3a1f66)); g.fillRect(52.0f, 90.0f, W - 104.0f, 1.0f);
@@ -267,10 +284,12 @@ void Panel::paint(Graphics& g) {
         g.setColour(hairline); g.drawRoundedRectangle(s.r, 4, 1);
         g.setFont(silk(11.0f)); g.setColour(lavender); g.drawText(String(CharPointer_UTF8(s.t)), s.r.toNearestInt().withHeight(24).translated(12, 2), Justification::centredLeft);
     }
-    g.setColour(Colour(0xff2a1650)); g.fillRect(236.0f, 166.0f, 1.0f, 290.0f);
+    g.setColour(Colour(0xff2a1650)); g.fillRect(205.0f, 150.0f, 1.0f, 306.0f); g.fillRect(363.0f, 150.0f, 1.0f, 306.0f);
     g.setFont(silk(10.0f)); g.setColour(dim);
-    g.drawText("KEY", 598, 248, 80, 14, Justification::centredLeft); g.drawText("SCALE", 686, 248, 120, 14, Justification::centredLeft);
-    g.drawText("LENGTH", 852, 248, 120, 14, Justification::centredLeft);
+    g.drawText("KEY", 598, 248, 66, 14, Justification::centredLeft); g.drawText("OCTAVE", 670, 248, 78, 14, Justification::centredLeft);
+    g.drawText("SCALE", 754, 248, 120, 14, Justification::centredLeft); g.drawText("LENGTH", 888, 248, 90, 14, Justification::centredLeft);
+    g.drawText("CATEGORY", 74, 130, 130, 14, Justification::centredLeft); g.drawText("FAMILY", 222, 130, 130, 14, Justification::centredLeft);
+    g.drawText("SOUND", 380, 130, 130, 14, Justification::centredLeft);
     g.drawText("VAR " + String(roundToInt(proc.apvts.getRawParameterValue("variation")->load())), 892, 318, 90, 32, Justification::centredLeft);
     g.drawText(String(CharPointer_UTF8("Notes 36-43 = pads  \xc2\xb7  any other note = current sound")), 220, 476, 560, 24, Justification::centredLeft);
 }
@@ -282,7 +301,7 @@ void Panel::timerCallback() {
     if (padsChanged) for (auto& pd : pads) pd->repaint();
     play.setToggleState(proc.mainFlash.load() > 0, dontSendNotification);
     if (proc.currentPreset() != shownPreset) {        // preset changed from Ableton (automation / mapped MiniLab knob)
-        shownPreset = proc.currentPreset(); setTab(tab == 3 ? 3 : shamanfx::presets()[(size_t) shownPreset].category);
+        shownPreset = proc.currentPreset(); setTab(tab == kFav ? 3 : shamanfx::presets()[(size_t) shownPreset].category);
     }
     repaint(590, 18, 352, 64); repaint(886, 316, 96, 36);
 }

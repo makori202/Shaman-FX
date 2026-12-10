@@ -22,7 +22,8 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "length", 1 }, "Length", StringArray { "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" }, 1));
     p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "sub", 1 }, "Sub", false));
     p.push_back(std::make_unique<AudioParameterInt>(ParameterID { "variation", 1 }, "Variation", 0, 99, 0));
-    p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "oneshot", 1 }, "One Shot", false));   // off = HOLD: key up stops the sound
+    p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "oneshot", 1 }, "One Shot", false));
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "octave", 1 }, "Octave", StringArray { "-2", "-1", "0", "+1", "+2" }, 2));   // off = HOLD: key up stops the sound
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "volume", 1 }, "Volume", NormalisableRange<float>(-24, 6), 0.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1) + " dB"; })));
     return { p.begin(), p.end() };
@@ -34,7 +35,7 @@ ShamanFXProcessor::ShamanFXProcessor()
     auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t)i].name == n) return i; return 0; };
     pads = { find("Bubbles Goa"), find("Lasers Deep"), find("Alien Talk Twisted"), find("Acid Squiggle Goa"),
              find("UFO Floating"), find("Chirps Oriental"), find("Noise Riser 8 Bars"), find("Boom Impact Big") };
-    for (auto* id : { "preset", "key", "scale", "psych", "tone", "space", "length", "sub", "variation" }) apvts.addParameterListener(id, this);
+    for (auto* id : { "preset", "key", "scale", "psych", "tone", "space", "length", "sub", "variation", "octave" }) apvts.addParameterListener(id, this);
     PropertiesFile::Options o; o.applicationName = "SHAMAN FX"; o.filenameSuffix = ".settings"; o.folderName = "SHAMAN APE";
     o.osxLibrarySubFolder = "Application Support"; globalProps = std::make_unique<PropertiesFile>(o);
     loadGlobalLists();
@@ -56,11 +57,13 @@ shamanfx::SoundParams ShamanFXProcessor::currentSound() const {
     sp.key = (int) v("key"); sp.scale = (int) v("scale"); sp.psych = v("psych"); sp.tone = v("tone"); sp.space = v("space");
     sp.lengthBars = kLengths[jlimit(0, 4, (int) v("length"))]; sp.sub = v("sub") > 0.5f; sp.seed += (unsigned) v("variation") * 7919u;
     sp.bpm = hostBpm.load(); sp.tone = 1.0;   // TONE is a live filter on the output (instant); the render stays bright
+    sp.octave = (int) v("octave") - 2;
     return sp;
 }
 shamanfx::SoundParams ShamanFXProcessor::padSound(int pad) const {   // pads play their preset as saved, in the current key
     shamanfx::SoundParams sp = shamanfx::presets()[(size_t) jlimit(0, shamanfx::numPresets() - 1, pads[(size_t) pad])].sp;
-    sp.key = (int) apvts.getRawParameterValue("key")->load(); sp.bpm = hostBpm.load(); sp.tone = 1.0; return sp;
+    sp.key = (int) apvts.getRawParameterValue("key")->load(); sp.octave = (int) apvts.getRawParameterValue("octave")->load() - 2;
+    sp.bpm = hostBpm.load(); sp.tone = 1.0; return sp;
 }
 
 void ShamanFXProcessor::selectPreset(int index) {        // message thread
@@ -115,13 +118,14 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     if (lk.owns_lock()) {
         for (auto& v : voices) { if (!v.active || v.release) continue;
             const Buffer& now = v.source < 0 ? mainBuf : padBuf[(size_t) v.source];
-            if (now && now != v.buf && v.xf == 0) { v.old = v.buf; v.oldPos = v.pos; v.buf = now; v.xf = kXfade; } }
+            if (now && now != v.buf && v.xf == 0) { v.old = v.buf; v.oldPos = v.pos; v.buf = now; v.xf = v.xfLen = kXfade; } }
     }
-    auto startVoice = [this](int t0, const Buffer& b, float gain, int source, int note) {
+    auto startVoice = [this, hold](int t0, const Buffer& b, float gain, int source, int note) {
         if (!b) return;
         Voice* slot = nullptr; for (auto& v : voices) if (!v.active) { slot = &v; break; }
         if (!slot) { slot = &voices[0]; for (auto& v : voices) if (v.pos > slot->pos) slot = &v; }   // steal the oldest
         *slot = Voice(); slot->buf = b; slot->gain = gain; slot->active = true; slot->source = source; slot->note = note; (void) t0;
+        slot->loop = hold && note >= 0;                                 // held key or pad = seamless loop until released
     };
     struct Ev { int t; int kind; int note; float g; };                // kind: 0 on main, 1 on pad, 2 off, 3 preview
     std::array<Ev, 64> evs; size_t ne = 0;
@@ -133,6 +137,8 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     }
     int mask = padPreviewMask.exchange(0);
     for (int p = 0; p < numPads; ++p) if (mask & (1 << p)) { push({ 0, 1, firstPadNote + p, 1.0f }); padFlash[(size_t) p] = 6; padHeldByMouse[(size_t) p] = true; }
+    int rel = padReleaseMask.exchange(0);
+    for (int p = 0; p < numPads; ++p) if (rel & (1 << p)) push({ 0, 2, firstPadNote + p, 0 });   // mouse up on a GUI pad
     for (const auto m : midi) {
         auto msg = m.getMessage(); int note = msg.getNoteNumber();
         if (msg.isNoteOn()) { float g = 0.5f + 0.5f * msg.getVelocity() / 127.0f;
@@ -161,10 +167,12 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
             double fc = 300.0 * std::pow(18000.0 / 300.0, (double) toneS); toneG = (float) std::tan(M_PI * std::min(fc, srd * 0.45) / srd); }
         float l = 0, r = 0;
         for (auto& v : voices) { if (!v.active) continue;
-            if (v.pos >= v.buf->size()) { v.active = false; continue; }
+            if (v.loop && !v.release && v.xf == 0 && v.pos + (size_t) kLoopXf >= v.buf->size() && v.buf->size() > (size_t) kLoopXf * 4) {
+                v.old = v.buf; v.oldPos = v.pos; v.pos = 0; v.xf = v.xfLen = kLoopXf; }       // wrap with a crossfade: no gap, no click
+            if (v.pos >= v.buf->size()) { if (v.loop && !v.release) v.pos = 0; else { v.active = false; continue; } }
             float vl = v.buf->L[v.pos], vr = v.buf->R[v.pos];
             if (v.xf > 0) {                                           // crossfade old render -> new render
-                float w = (float) v.xf / kXfade, ol = 0, orr = 0;
+                float w = (float) v.xf / (float) v.xfLen, ol = 0, orr = 0;
                 if (v.old && v.oldPos < v.old->size()) { ol = v.old->L[v.oldPos]; orr = v.old->R[v.oldPos]; }
                 vl = vl * (1 - w) + ol * w; vr = vr * (1 - w) + orr * w; ++v.oldPos; if (--v.xf == 0) v.old.reset(); }
             if (v.release) { v.env -= relStep; if (v.env <= 0) { v.active = false; v.buf.reset(); v.old.reset(); continue; } }

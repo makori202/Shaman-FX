@@ -47,6 +47,8 @@ public:
     void preview() { if (previewWant.load() <= mainVersion.load()) previewWant = mainVersion.load(); previewRequest = true; }
     void stopAll() { stopRequest = true; }
     void previewPad(int p) { padPreviewMask |= (1 << p); }
+    void releasePad(int p) { padReleaseMask |= (1 << p); }
+    std::atomic<int> padReleaseMask { 0 };
     std::atomic<int> padPreviewMask { 0 };
     juce::File renderToWavFile();                     // for drag & drop into Ableton
     std::array<int, numPads> pads;                    // preset index on each pad
@@ -67,8 +69,8 @@ private:
     void saveGlobalLists(); void loadGlobalLists();
     shamanfx::SoundParams padSound(int pad) const;
 
-    static constexpr int kXfade = 1024;
-    struct Voice { Buffer buf, old; size_t pos = 0, oldPos = 0; int xf = 0; float gain = 0, env = 1; bool active = false, release = false; int source = -1, note = -1; };
+    static constexpr int kXfade = 1024, kLoopXf = 1536;
+    struct Voice { Buffer buf, old; size_t pos = 0, oldPos = 0; int xf = 0, xfLen = 1024; float gain = 0, env = 1; bool active = false, release = false, loop = false; int source = -1, note = -1; };
     std::array<Voice, 16> voices;
     Buffer mainBuf; std::array<Buffer, numPads> padBuf;
     std::mutex bufLock;                               // guards swapping the shared_ptrs (never held while rendering)

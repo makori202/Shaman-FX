@@ -29,7 +29,7 @@ private:
 class Pad : public juce::Component {
 public:
     Pad(ShamanFXProcessor& p, int index) : proc(p), idx(index) {}
-    void paint(juce::Graphics&) override; void mouseDown(const juce::MouseEvent&) override;
+    void paint(juce::Graphics&) override; void mouseDown(const juce::MouseEvent&) override; void mouseUp(const juce::MouseEvent&) override;
     std::function<bool()> assignMode;
 private:
     ShamanFXProcessor& proc; int idx;
@@ -50,9 +50,9 @@ public:
     void paint(juce::Graphics&) override; void resized() override;
 private:
     void timerCallback() override;
-    struct FamilyModel; struct PresetModel;
-    std::unique_ptr<FamilyModel> famModel; std::unique_ptr<PresetModel> preModel;
-    friend struct FamilyModel; friend struct PresetModel;
+    struct FamilyModel; struct PresetModel; struct CategoryModel;
+    std::unique_ptr<FamilyModel> famModel; std::unique_ptr<PresetModel> preModel; std::unique_ptr<CategoryModel> catModel;
+    friend struct FamilyModel; friend struct PresetModel; friend struct CategoryModel;
     void setTab(int t); void rebuildPresetList(bool keepSelection = true); void step(int dir); void choose(int preset, bool audition);
     std::vector<int> familiesForTab() const; std::vector<int> visiblePresets;
 
@@ -61,9 +61,9 @@ private:
         showHidden { "SHOW HIDDEN" }, prev { juce::String(juce::CharPointer_UTF8("\xe2\x97\x80")) }, next { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6")) },
         play { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6  PLAY")) }, fav { juce::String(juce::CharPointer_UTF8("\xe2\x98\x85")) }, hide { "HIDE" },
         vary { "VARY" }, sub { "SUB" }, assign { "ASSIGN" }, stop { "STOP" }, oneshot { "ONE SHOT" };
-    juce::ListBox familyList, presetList;
-    juce::ComboBox keyBox, scaleBox, lengthBox;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, scaleAtt, lengthAtt;
+    juce::ListBox categoryList, familyList, presetList;
+    juce::ComboBox keyBox, octBox, scaleBox, lengthBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, octAtt, scaleAtt, lengthAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt;
     Knob psych, tone, space, volume;
     DragButton drag;

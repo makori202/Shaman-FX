@@ -7,7 +7,7 @@ static int fails = 0;
 
 int main() {
     printf("%d presets in %d families\n", numPresets(), (int)NumFamilies);
-    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8, "preset count %d", numPresets());
+    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8, "preset count %d", numPresets());
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
         Gen g(sr); int checked = 0;
         for (int i = 0; i < numPresets(); ++i) {
@@ -27,6 +27,7 @@ int main() {
                 for (size_t k = 0; k < q; ++k) a += s.L[k] * s.L[k]; for (size_t k = s.size() - q; k < s.size(); ++k) b += s.L[k] * s.L[k];
                 CHECK(b > a * 4, "%s does not rise", presets()[i].name.c_str());
             }
+            if (sp.octave == 0 && i % 11 == 0) { auto sp2 = sp; sp2.octave = 1; Stereo o = g.render(sp2); CHECK(o.L != s.L, "%s octave changes nothing", presets()[i].name.c_str()); }
             ++checked;
         }
         printf("%.0f Hz: %d presets rendered\n", sr, checked);

@@ -6,7 +6,7 @@
 
 namespace shamanfx {
 
-struct Preset { std::string name; int category; SoundParams sp; };   // category 0 = Ear Candy, 1 = Risers & Impacts, 2 = Dark
+struct Preset { std::string name; std::string shortName; int category; SoundParams sp; };   // category: see shamanfx::Category
 
 inline const std::vector<Preset>& presets() {
     static const std::vector<Preset> bank = [] {
@@ -27,7 +27,7 @@ inline const std::vector<Preset>& presets() {
             for (int c = 0; c < 8; ++c) {
                 SoundParams sp; sp.family = f; sp.psych = chars[c].psych; sp.scale = chars[c].scale; sp.sub = chars[c].sub;
                 sp.tone = chars[c].tone; sp.space = chars[c].space; sp.lengthBars = chars[c].len; sp.seed = 100 + f * 8 + c;
-                v.push_back({ std::string(familyName(f)) + " " + chars[c].n, 0, sp });
+                v.push_back({ std::string(familyName(f)) + " " + chars[c].n, chars[c].n, 0, sp });
             }
         // Risers & impacts: 5 each.
         struct T { const char* n; double psych; int len; double tone, space; };
@@ -40,7 +40,7 @@ inline const std::vector<Preset>& presets() {
             for (int c = 0; c < 5; ++c) { const T& t = hit ? hits[c] : risers[c];
                 SoundParams sp; sp.family = f; sp.psych = t.psych; sp.lengthBars = t.len; sp.tone = t.tone; sp.space = t.space;
                 sp.scale = Phrygian; sp.seed = 500 + f * 5 + c;
-                v.push_back({ std::string(familyName(f)) + " " + t.n, 1, sp }); }
+                v.push_back({ std::string(familyName(f)) + " " + t.n, t.n, 1, sp }); }
         }
         // Dark (v1.1): 8 characters per family. Appended at the end so saved preset numbers never change.
         const C dark[] = {
@@ -53,11 +53,28 @@ inline const std::vector<Preset>& presets() {
             { "Twisted", 0.95, HungarianMinor,   false, 0.55, 0.65, 2 },
             { "Sub",     0.50, Phrygian,         true,  0.40, 0.45, 2 },
         };
-        for (int f = FirstDark; f < NumFamilies; ++f)
+        for (int f = FirstDark; f < FirstJungle; ++f)
             for (int c = 0; c < 8; ++c) {
                 SoundParams sp; sp.family = f; sp.psych = dark[c].psych; sp.scale = dark[c].scale; sp.sub = dark[c].sub;
                 sp.tone = dark[c].tone; sp.space = dark[c].space; sp.lengthBars = dark[c].len; sp.seed = 900 + f * 8 + c;
-                v.push_back({ std::string(familyName(f)) + " " + dark[c].n, 2, sp });
+                v.push_back({ std::string(familyName(f)) + " " + dark[c].n, dark[c].n, 2, sp });
+            }
+        // v1.2 categories (Jungle, Tribal, Sci-Fi, Arps & Stabs, Atmos, Psy Perc): 8 characters per family. Appended at the end.
+        const C more[] = {
+            { "Soft",     0.20, Minor,            false, 0.55, 0.40, 2 },
+            { "Flow",     0.40, Dorian,           false, 0.60, 0.60, 2 },
+            { "Deep",     0.55, Phrygian,         false, 0.45, 0.55, 2 },
+            { "Goa",      0.65, PhrygianDominant, false, 0.65, 0.50, 2 },
+            { "Oriental", 0.60, HarmonicMinor,    false, 0.60, 0.50, 2 },
+            { "Dark",     0.75, Locrian,          false, 0.40, 0.60, 2 },
+            { "Wild",     0.95, HungarianMinor,   false, 0.70, 0.65, 2 },
+            { "Long",     0.50, Phrygian,         false, 0.50, 0.55, 4 },
+        };
+        for (int f = FirstJungle; f < NumFamilies; ++f)
+            for (int c = 0; c < 8; ++c) {
+                SoundParams sp; sp.family = f; sp.psych = more[c].psych; sp.scale = more[c].scale; sp.sub = more[c].sub;
+                sp.tone = more[c].tone; sp.space = more[c].space; sp.lengthBars = more[c].len; sp.seed = 1300 + f * 8 + c;
+                v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
             }
         return v;
     }();
