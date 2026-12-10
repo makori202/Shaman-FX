@@ -116,14 +116,14 @@ void DragButton::mouseDrag(const MouseEvent& e) {
 static const int kFav = 99;
 static const std::vector<int>& catOrder() { static const std::vector<int> o = { shamanfx::CatEarCandy, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatAnimals, shamanfx::CatForest,
     shamanfx::CatRain, shamanfx::CatOcean, shamanfx::CatTribal, shamanfx::CatIndia, shamanfx::CatSciFi, shamanfx::CatArps, shamanfx::CatAtmos, shamanfx::CatPerc,
-    shamanfx::CatRisers, kFav }; return o; }
+    shamanfx::CatRisers, shamanfx::CatImpacts, shamanfx::CatDowns, kFav }; return o; }
 struct Panel::CategoryModel : public ListBoxModel {
     Panel& p; explicit CategoryModel(Panel& o) : p(o) {}
     int getNumRows() override { return (int) catOrder().size(); }
     void paintListBoxItem(int row, Graphics& g, int w, int h, bool sel) override {
         if (row >= getNumRows()) return; int c = catOrder()[(size_t) row];
         if (sel) { g.setColour(raised); g.fillRoundedRectangle(2.0f, 1.0f, w - 4.0f, h - 2.0f, 3); g.setColour(gold); g.fillRect(2, 4, 3, h - 8); }
-        bool fav = c == kFav; g.setFont(fav ? monoFont(12.0f) : silk(10.5f)); g.setColour(sel ? gold : fav ? gold.withAlpha(0.8f) : lavender);
+        bool fav = c == kFav; g.setFont(fav ? monoFont(11.5f) : silk(10.0f)); g.setColour(sel ? gold : fav ? gold.withAlpha(0.8f) : lavender);
         g.drawText(fav ? String(CharPointer_UTF8("\xe2\x98\x85 Favourites")) : String(shamanfx::categoryName(c)).toUpperCase(), 12, 0, w - 14, h, Justification::centredLeft);
     }
     void selectedRowsChanged(int row) override { if (!p.syncing && row >= 0 && row < getNumRows()) p.setTab(catOrder()[(size_t) row]); }
@@ -207,7 +207,7 @@ Panel::Panel(ShamanFXProcessor& p)
     emblem = ImageCache::getFromMemory(BinaryData::emblem_png, BinaryData::emblem_pngSize);
     famModel = std::make_unique<FamilyModel>(*this); preModel = std::make_unique<PresetModel>(*this);
     familyList.setModel(famModel.get()); presetList.setModel(preModel.get());
-    catModel = std::make_unique<CategoryModel>(*this); categoryList.setModel(catModel.get()); categoryList.setRowHeight(20);
+    catModel = std::make_unique<CategoryModel>(*this); categoryList.setModel(catModel.get()); categoryList.setRowHeight(18);
     familyList.setRowHeight(26); presetList.setRowHeight(26);
     for (auto* c : std::initializer_list<Component*> { &categoryList, &familyList, &presetList, &octBox, &keyBox, &scaleBox, &lengthBox, &psych, &tone, &space, &volume, &drag,
                                                       &stop, &oneshot, &showHidden, &prev, &next, &play, &fav, &hide, &vary, &sub, &assign })

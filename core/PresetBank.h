@@ -40,7 +40,7 @@ inline const std::vector<Preset>& presets() {
             for (int c = 0; c < 5; ++c) { const T& t = hit ? hits[c] : risers[c];
                 SoundParams sp; sp.family = f; sp.psych = t.psych; sp.lengthBars = t.len; sp.tone = t.tone; sp.space = t.space;
                 sp.scale = Phrygian; sp.seed = 500 + f * 5 + c;
-                v.push_back({ std::string(familyName(f)) + " " + t.n, t.n, 1, sp }); }
+                v.push_back({ std::string(familyName(f)) + " " + t.n, t.n, categoryOf(f), sp }); }
         }
         // Dark (v1.1): 8 characters per family. Appended at the end so saved preset numbers never change.
         const C dark[] = {
@@ -86,12 +86,24 @@ inline const std::vector<Preset>& presets() {
             }
         }
         // v1.4 Animals: 8 characters per family. Appended at the end.
-        for (int f = FirstV14; f < NumFamilies; ++f)
+        for (int f = FirstV14; f < FirstV15; ++f)
             for (int c = 0; c < 8; ++c) {
                 SoundParams sp; sp.family = f; sp.psych = more[c].psych; sp.scale = more[c].scale; sp.sub = more[c].sub;
                 sp.tone = more[c].tone; sp.space = more[c].space; sp.lengthBars = more[c].len; sp.seed = 3000 + f * 8 + c;
                 v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
             }
+        // v1.5: more monkeys (8 characters), and risers / impacts / downlifters (5 versions each). Appended at the end.
+        for (int f = FirstV15; f < HighpassWash; ++f)
+            for (int c = 0; c < 8; ++c) {
+                SoundParams sp; sp.family = f; sp.psych = more[c].psych; sp.scale = more[c].scale; sp.sub = more[c].sub;
+                sp.tone = more[c].tone; sp.space = more[c].space; sp.lengthBars = more[c].len; sp.seed = 4000 + f * 8 + c;
+                v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
+            }
+        for (int f = HighpassWash; f < NumFamilies; ++f)
+            for (int c = 0; c < 5; ++c) { const T& t = isRiser(f) ? risers[c] : hits[c];
+                SoundParams sp; sp.family = f; sp.psych = t.psych; sp.lengthBars = t.len; sp.tone = t.tone; sp.space = t.space;
+                sp.scale = Phrygian; sp.seed = 4500 + f * 5 + c;
+                v.push_back({ std::string(familyName(f)) + " " + t.n, t.n, categoryOf(f), sp }); }
         return v;
     }();
     return bank;

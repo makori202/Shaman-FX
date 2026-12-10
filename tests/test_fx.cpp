@@ -7,7 +7,7 @@ static int fails = 0;
 
 int main() {
     printf("%d presets in %d families\n", numPresets(), (int)NumFamilies);
-    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8 + 50 * 8 + 18 * 8, "preset count %d", numPresets());
+    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8 + 50 * 8 + 18 * 8 + 6 * 8 + 37 * 5, "preset count %d", numPresets());
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
         Gen g(sr); int checked = 0;
         for (int i = 0; i < numPresets(); ++i) {
@@ -22,7 +22,7 @@ int main() {
             CHECK(finite, "%s NaN/inf at %.0f Hz", presets()[i].name.c_str(), sr);
             CHECK(pk < 0.99 && pk > 0.05, "%s peak %.3f at %.0f Hz", presets()[i].name.c_str(), pk, sr);
             CHECK(std::fabs(s.L.front()) < 1e-3 && std::fabs(s.L.back()) < 1e-3, "%s starts/ends with a click", presets()[i].name.c_str());
-            if (isTransition(sp.family) && sp.family != BoomImpact && sp.family != SubDrop && sp.family != CrashImpact && sp.family != Downlifter) {
+            if (isRiser(sp.family)) {
                 double a = 0, b = 0; size_t q = s.size() / 4;                   // risers must rise
                 for (size_t k = 0; k < q; ++k) a += s.L[k] * s.L[k]; for (size_t k = s.size() - q; k < s.size(); ++k) b += s.L[k] * s.L[k];
                 CHECK(b > a * 4, "%s does not rise", presets()[i].name.c_str());
