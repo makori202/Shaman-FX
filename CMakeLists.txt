@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ShamanFX VERSION 1.2.0)
+project(ShamanFX VERSION 1.2.1)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -31,7 +31,7 @@ if(SHAMAN_BUILD_PLUGIN)
     VST3_CATEGORIES Instrument Synth)
   juce_add_binary_data(ShamanFXData SOURCES resources/emblem.png
     resources/fonts/ArchivoBlack-Regular.ttf resources/fonts/Inter-Bold.otf resources/fonts/DejaVuSansMono.ttf)
-  target_sources(ShamanFX PRIVATE source/PluginProcessor.cpp source/PluginEditor.cpp)
+  target_sources(ShamanFX PRIVATE source/PluginProcessor.cpp source/PluginEditor.cpp source/NativeDrag.cpp)
   target_include_directories(ShamanFX PRIVATE core source)
   target_compile_definitions(ShamanFX PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
   target_link_libraries(ShamanFX PRIVATE ShamanFXData juce::juce_audio_utils

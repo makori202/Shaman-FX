@@ -38,7 +38,7 @@ private:
 class DragButton : public juce::Component {   // drag the current sound into Ableton as a WAV file
 public:
     explicit DragButton(ShamanFXProcessor& p) : proc(p) { setMouseCursor(juce::MouseCursor::DraggingHandCursor); }
-    void paint(juce::Graphics&) override; void mouseDrag(const juce::MouseEvent&) override; void mouseUp(const juce::MouseEvent&) override { dragging = false; }
+    void paint(juce::Graphics&) override; void mouseDown(const juce::MouseEvent&) override { dragging = false; } void mouseDrag(const juce::MouseEvent&) override; void mouseUp(const juce::MouseEvent&) override { dragging = false; }
 private:
     ShamanFXProcessor& proc; bool dragging = false;
 };

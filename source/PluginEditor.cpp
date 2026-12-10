@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "NativeDrag.h"
 #include "BinaryData.h"
 using namespace juce;
 
@@ -107,7 +108,8 @@ void DragButton::mouseDrag(const MouseEvent& e) {
     if (dragging || e.getDistanceFromDragStart() < 6) return;
     dragging = true;
     auto f = proc.renderToWavFile();
-    if (f.existsAsFile()) DragAndDropContainer::performExternalDragDropOfFiles({ f.getFullPathName() }, false, this);
+    if (f.existsAsFile()) shamanape::dragFileToHost(f, this);   // Explorer-style drag on the UI thread (see NativeDrag.h)
+    dragging = false;
 }
 
 // ------------------------------------------------------------------ list models
