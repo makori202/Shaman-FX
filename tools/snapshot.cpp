@@ -16,9 +16,9 @@ int main(int argc, char** argv) {
         ed->setSize(fxui::W, fxui::H);
         shoot(*ed, dir.getChildFile("ui_default.png"));
         // a tweaked state: a jungle preset, filter + motion engaged
-        for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == "Tree Frogs Goa") { ed->panel.showPreset(i); break; }
+        for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == "Tree Frogs Goa") { if (!p.favourites.count(i + 1)) p.toggleLiked(i + 1); if (!p.disliked.count(i + 3)) p.toggleDisliked(i + 3); ed->panel.showPreset(i); break; }
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
-        set("cutoff", 1800); set("res", 0.55f); set("drive", 6); set("lfodepth", 0.4f); set("envamt", -0.35f); set("ftype", 1); set("width", 1.4f);
+        set("cutoff", 1200); set("res", 0.6f); set("drive", 6); set("lfodepth", 0.4f); set("envamt", -0.35f); set("ftype", 5); set("width", 1.4f); set("lfoshape", 1);
         ed->repaint(); shoot(*ed, dir.getChildFile("ui_tweaked.png"));
     }
     return 0;

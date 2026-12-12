@@ -51,12 +51,13 @@ public:
     void releasePad(int p) { padReleaseMask |= (1 << p); }
     std::atomic<int> padReleaseMask { 0 };
     std::atomic<int> padPreviewMask { 0 };
-    std::atomic<float> lfoView { 0 };                 // for the GUI's LFO lamp
+    std::atomic<float> lfoView { 0 }, cutoffView { -1 };                 // for the GUI's LFO lamp
     juce::File renderToWavFile();                     // for drag & drop into Ableton
     std::array<int, numPads> pads;                    // preset index on each pad
     void assignPad(int pad, int preset) { pads[(size_t)pad] = preset; requestRender(); }
-    std::set<int> favourites, hidden;
-    void toggleFavourite(int p); void toggleHidden(int p);
+    std::set<int> favourites, hidden, disliked;      // favourites = ♥ (liked), disliked = ✕
+    void toggleFavourite(int p); void toggleHidden(int p); void toggleDisliked(int p); void toggleLiked(int p);
+    juce::File exportRatings();
     std::array<std::atomic<int>, numPads> padFlash {};
     std::atomic<int> mainFlash { 0 };
     std::atomic<bool> rendering { false };

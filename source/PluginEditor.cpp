@@ -26,6 +26,19 @@ static void goldText(Graphics& g, const String& t, Font f, float x, float baseli
     g.setGradientFill(ColourGradient(goldLight, 0, b.getY(), goldDeep, 0, b.getBottom(), false)); g.fillPath(p);
 }
 
+static void drawHeart(Graphics& g, Rectangle<float> r, bool on, Colour c) {
+    Path h; float x = r.getX(), y = r.getY(), w = r.getWidth(), ht = r.getHeight();
+    h.startNewSubPath(x + w * 0.5f, y + ht * 0.92f);
+    h.cubicTo(x - w * 0.15f, y + ht * 0.45f, x + w * 0.12f, y - ht * 0.05f, x + w * 0.5f, y + ht * 0.25f);
+    h.cubicTo(x + w * 0.88f, y - ht * 0.05f, x + w * 1.15f, y + ht * 0.45f, x + w * 0.5f, y + ht * 0.92f); h.closeSubPath();
+    if (on) { g.setColour(c); g.fillPath(h); } else { g.setColour(c); g.strokePath(h, PathStrokeType(1.2f)); }
+}
+static void drawCross(Graphics& g, Rectangle<float> r, bool on, Colour c) {
+    g.setColour(c); float t = on ? 2.0f : 1.2f;
+    g.drawLine(r.getX(), r.getY(), r.getRight(), r.getBottom(), t); g.drawLine(r.getRight(), r.getY(), r.getX(), r.getBottom(), t);
+}
+const Colour heartC { 0xffff5a7a }, crossC { 0xffff8a3d };
+
 // ------------------------------------------------------------------ look & feel
 LnF::LnF() {
     setColour(ComboBox::backgroundColourId, well); setColour(ComboBox::outlineColourId, line); setColour(ComboBox::textColourId, text);
@@ -142,7 +155,8 @@ struct Panel::CategoryModel : public ListBoxModel {
     void paintListBoxItem(int row, Graphics& g, int w, int h, bool sel) override {
         if (row >= getNumRows()) return; int c = catOrder()[(size_t) row]; sel = sel && !p.searching(); rowBg(g, w, h, sel);
         bool fav = c == kFav; g.setFont(fav ? monoFont(11.0f) : caps(10.0f)); g.setColour(sel ? goldLight : p.searching() ? faint : fav ? gold : text);
-        g.drawText(fav ? String(CharPointer_UTF8("\xe2\x98\x85 FAVOURITES")) : String(shamanfx::categoryName(c)).toUpperCase(), 10, 0, w - 12, h, Justification::centredLeft);
+        if (fav) { drawHeart(g, Rectangle<float>(10, h * 0.5f - 4.5f, 10, 9), true, heartC); g.setFont(caps(10.0f)); g.setColour(sel ? goldLight : text); g.drawText("LIKED", 26, 0, w - 28, h, Justification::centredLeft); }
+        else g.drawText(String(shamanfx::categoryName(c)).toUpperCase(), 10, 0, w - 12, h, Justification::centredLeft);
     }
     void selectedRowsChanged(int row) override { if (!p.syncing && row >= 0 && row < getNumRows()) { p.search.clear(); p.setTab(catOrder()[(size_t) row]); } }
 };
@@ -152,7 +166,7 @@ struct Panel::FamilyModel : public ListBoxModel {
     void paintListBoxItem(int row, Graphics& g, int w, int h, bool sel) override {
         auto fams = p.familiesForTab(); if (row >= (int) fams.size()) return; sel = sel && !p.searching(); rowBg(g, w, h, sel);
         g.setFont(sansFont(12.5f)); g.setColour(sel ? goldLight : p.searching() ? faint : text);
-        g.drawText(fams[(size_t) row] < 0 ? String("All favourites") : String(shamanfx::familyName(fams[(size_t) row])), 10, 0, w - 12, h, Justification::centredLeft);
+        g.drawText(fams[(size_t) row] < 0 ? String("All liked sounds") : String(shamanfx::familyName(fams[(size_t) row])), 10, 0, w - 12, h, Justification::centredLeft);
     }
     void selectedRowsChanged(int row) override { auto fams = p.familiesForTab(); if (!p.syncing && row >= 0 && row < (int) fams.size()) { p.search.clear(); p.family = fams[(size_t) row]; p.rebuildPresetList(false); } }
 };
@@ -161,11 +175,18 @@ struct Panel::PresetModel : public ListBoxModel {
     int getNumRows() override { return (int) p.visiblePresets.size(); }
     void paintListBoxItem(int row, Graphics& g, int w, int h, bool sel) override {
         if (row >= (int) p.visiblePresets.size()) return; int idx = p.visiblePresets[(size_t) row]; rowBg(g, w, h, sel);
-        bool hid = p.proc.hidden.count(idx) > 0;
-        g.setFont(sansFont(12.5f)); g.setColour(hid ? faint : sel ? goldLight : text);
+        bool hid = p.proc.hidden.count(idx) > 0, liked = p.proc.favourites.count(idx) > 0, nope = p.proc.disliked.count(idx) > 0;
+        g.setFont(sansFont(12.5f)); g.setColour(hid || nope ? faint : sel ? goldLight : text);
         const auto& pr = shamanfx::presets()[(size_t) idx];
-        g.drawText(String(p.tab == kFav || p.searching() ? pr.name : pr.shortName), 10, 0, w - 34, h, Justification::centredLeft);
-        if (p.proc.favourites.count(idx)) { g.setFont(monoFont(13.0f)); g.setColour(gold); g.drawText(String(CharPointer_UTF8("\xe2\x98\x85")), w - 24, 0, 18, h, Justification::centred); }
+        g.drawText(String(p.tab == kFav || p.searching() ? pr.name : pr.shortName), 10, 0, w - 58, h, Justification::centredLeft);
+        // rating icons: click the heart = good, click the X = bad (saved, and exported with SEND RATINGS)
+        drawHeart(g, Rectangle<float>((float) w - 46, h * 0.5f - 5.5f, 12, 11), liked, liked ? heartC : (sel ? dim : lineHi));
+        drawCross(g, Rectangle<float>((float) w - 21, h * 0.5f - 4.5f, 9, 9), nope, nope ? crossC : (sel ? dim : lineHi));
+    }
+    void listBoxItemClicked(int row, const MouseEvent& e) override {
+        if (row < 0 || row >= (int) p.visiblePresets.size()) return; int idx = p.visiblePresets[(size_t) row], w = p.presetList.getVisibleRowWidth();
+        if (e.x >= w - 52 && e.x < w - 30) { p.proc.toggleLiked(idx); p.presetList.repaintRow(row); p.repaint(); }
+        else if (e.x >= w - 28) { p.proc.toggleDisliked(idx); p.presetList.repaintRow(row); p.repaint(); }
     }
     void selectedRowsChanged(int row) override { if (!p.syncing && row >= 0 && row < (int) p.visiblePresets.size()) p.choose(p.visiblePresets[(size_t) row], true); }
     void listBoxItemDoubleClicked(int row, const MouseEvent&) override { if (row >= 0 && row < (int) p.visiblePresets.size()) p.proc.preview(); }
@@ -249,7 +270,7 @@ Panel::Panel(ShamanFXProcessor& p)
     familyList.setRowHeight(22); presetList.setRowHeight(22);
     for (auto* c : std::initializer_list<Component*> { &categoryList, &familyList, &presetList, &search, &random, &showHidden, &octBox, &keyBox, &scaleBox, &lengthBox,
                                                       &psych, &tone, &space, &volume, &cutoff, &res, &drive, &lfoDepth, &envAmt, &envDecay, &width,
-                                                      &ftypeBox, &lfoRateBox, &lfoShapeBox, &reverse, &drag, &stop, &oneshot, &prev, &next, &play, &fav, &hide, &vary, &sub, &assign })
+                                                      &ftypeBox, &lfoRateBox, &lfoShapeBox, &reverse, &drag, &stop, &oneshot, &prev, &next, &play, &fav, &nope, &hide, &sendRatings, &vary, &sub, &assign })
         addAndMakeVisible(c);
     search.setTextToShowWhenEmpty(String(CharPointer_UTF8("Search sounds\xe2\x80\xa6  e.g. jungle goa")), dim);
     search.setFont(sansFont(13.0f)); search.setIndents(8, 5);
@@ -261,7 +282,10 @@ Panel::Panel(ShamanFXProcessor& p)
     random.onClick = [this] { randomPreset(); };
     play.onClick = [this] { proc.preview(); };
     stop.onClick = [this] { proc.stopAll(); };
-    fav.onClick = [this] { proc.toggleFavourite(proc.currentPreset()); rebuildPresetList(); repaint(); };
+    fav.onClick = [this] { proc.toggleLiked(proc.currentPreset()); rebuildPresetList(); repaint(); };
+    nope.onClick = [this] { proc.toggleDisliked(proc.currentPreset()); rebuildPresetList(); repaint(); };
+    sendRatings.setTooltip("Writes 'SHAMAN FX ratings.txt' to your Desktop - send it to Boni");
+    sendRatings.onClick = [this] { auto f = proc.exportRatings(); if (f.existsAsFile()) f.revealToUser(); };
     hide.onClick = [this] { int c = proc.currentPreset(); proc.toggleHidden(c); if (proc.hidden.count(c) && !showHidden.getToggleState()) step(1); rebuildPresetList(); };
     vary.onClick = [this] { if (auto* v = proc.apvts.getParameter("variation")) { v->setValueNotifyingHost(v->convertTo0to1((float) ((roundToInt(v->convertFrom0to1(v->getValue())) + 1) % 100))); proc.preview(); } };
     sub.setClickingTogglesState(true);
@@ -293,24 +317,24 @@ Panel::~Panel() { setLookAndFeel(nullptr); categoryList.setModel(nullptr); famil
 // Layout grid (W 1180 x H 700): header 0-76 | browser 16-556 x 88-504 | SOUND 568-1164 x 88-284 | SHAPE 568-1164 x 296-504 | pads + transport 16-1164 x 516-688
 void Panel::resized() {
     prev.setBounds(568, 18, 34, 44); next.setBounds(1130, 18, 34, 44);
-    // browser
-    search.setBounds(28, 120, 300, 26); random.setBounds(336, 120, 82, 26); showHidden.setBounds(424, 120, 120, 26);
-    categoryList.setBounds(28, 172, 150, 324); familyList.setBounds(186, 172, 160, 324); presetList.setBounds(354, 172, 190, 324);
-    // SOUND
+    // browser 16..556 x 88..544
+    search.setBounds(28, 120, 222, 26); random.setBounds(256, 120, 76, 26); showHidden.setBounds(338, 120, 96, 26); sendRatings.setBounds(440, 120, 104, 26);
+    categoryList.setBounds(28, 172, 150, 364); familyList.setBounds(186, 172, 160, 364); presetList.setBounds(354, 172, 190, 364);
+    // SOUND 568..1164 x 88..284
     int kx = 580; for (auto* k : { &psych, &tone, &space, &volume }) { k->setBounds(kx, 116, 84, 100); kx += 88; }
     keyBox.setBounds(944, 130, 64, 26); octBox.setBounds(1014, 130, 70, 26); lengthBox.setBounds(1090, 130, 64, 26);
     scaleBox.setBounds(944, 186, 140, 26);
     sub.setBounds(944, 236, 64, 30); vary.setBounds(1014, 236, 70, 30); oneshot.setBounds(1090, 236, 64, 30);
-    // SHAPE: FILTER | MOTION | OUTPUT
-    ftypeBox.setBounds(580, 340, 110, 26);
-    cutoff.setBounds(580, 374, 84, 106); res.setBounds(668, 380, 76, 100); drive.setBounds(748, 380, 76, 100);
-    lfoRateBox.setBounds(840, 340, 92, 26); lfoShapeBox.setBounds(938, 340, 92, 26);
-    lfoDepth.setBounds(840, 380, 76, 100); envAmt.setBounds(918, 380, 76, 100); envDecay.setBounds(996, 380, 76, 100);
-    width.setBounds(1086, 380, 72, 100); reverse.setBounds(1086, 340, 72, 26);
-    // pads + transport
-    for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(28 + i * 104, 548, 98, 128);
-    play.setBounds(876, 548, 100, 62); stop.setBounds(982, 548, 56, 62); drag.setBounds(1044, 548, 112, 62);
-    fav.setBounds(876, 618, 46, 28); hide.setBounds(928, 618, 64, 28); assign.setBounds(998, 618, 158, 28);
+    // SHAPE 568..1164 x 296..544: FILTER | MOTION | OUTPUT, graphs in the middle row
+    ftypeBox.setBounds(580, 338, 126, 26);
+    cutoff.setBounds(580, 436, 84, 106); res.setBounds(664, 442, 80, 100); drive.setBounds(744, 442, 80, 100);
+    lfoRateBox.setBounds(840, 338, 110, 26); lfoShapeBox.setBounds(956, 338, 110, 26);
+    lfoDepth.setBounds(840, 442, 76, 100); envAmt.setBounds(918, 442, 76, 100); envDecay.setBounds(996, 442, 76, 100);
+    width.setBounds(1086, 442, 72, 100); reverse.setBounds(1086, 338, 72, 26);
+    // pads + transport 16..1164 x 556..728
+    for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(28 + i * 104, 588, 98, 128);
+    play.setBounds(876, 588, 100, 62); stop.setBounds(982, 588, 56, 62); drag.setBounds(1044, 588, 112, 62);
+    fav.setBounds(876, 658, 56, 28); nope.setBounds(936, 658, 70, 28); hide.setBounds(1010, 658, 52, 28); assign.setBounds(1066, 658, 90, 28);
 }
 
 void Panel::paint(Graphics& g) {
@@ -344,14 +368,14 @@ void Panel::paint(Graphics& g) {
         g.setColour(line); g.fillRect(r.getX() + 1, r.getY() + 26, r.getWidth() - 2, 1.0f);
     };
     String count = String((int) visiblePresets.size()) + (searching() ? " found" : " sounds") + String(CharPointer_UTF8("  \xc2\xb7  ")) + String(shamanfx::numPresets()) + " total";
-    section({ 16, 88, 540, 416 }, "BROWSER", count);
+    section({ 16, 88, 540, 456 }, "BROWSER", count);
     section({ 568, 88, 596, 196 }, "SOUND");
-    section({ 568, 296, 596, 208 }, "SHAPE", String(CharPointer_UTF8("live  \xc2\xb7  instant")));
-    section({ 16, 516, 1148, 172 }, String(CharPointer_UTF8("PADS  \xc2\xb7  MINILAB 1-8")), String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  other notes = current sound")));
+    section({ 568, 296, 596, 248 }, "SHAPE", String(CharPointer_UTF8("live  \xc2\xb7  instant")));
+    section({ 16, 556, 1148, 172 }, String(CharPointer_UTF8("PADS  \xc2\xb7  MINILAB 1-8")), String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  other notes = current sound")));
     g.setFont(caps(9.5f)); g.setColour(dim);
     g.drawText("CATEGORY", 38, 154, 140, 14, Justification::centredLeft); g.drawText("FAMILY", 196, 154, 150, 14, Justification::centredLeft);
-    g.drawText(searching() ? "RESULTS" : tab == kFav ? "FAVOURITES" : "SOUND", 364, 154, 150, 14, Justification::centredLeft);
-    g.setColour(line); g.fillRect(182.0f, 172.0f, 1.0f, 324.0f); g.fillRect(350.0f, 172.0f, 1.0f, 324.0f);
+    g.drawText(searching() ? "RESULTS" : tab == kFav ? "LIKED" : "SOUND", 364, 154, 150, 14, Justification::centredLeft);
+    g.setColour(line); g.fillRect(182.0f, 172.0f, 1.0f, 364.0f); g.fillRect(350.0f, 172.0f, 1.0f, 364.0f);
     g.setColour(dim);
     g.drawText("KEY", 944, 114, 64, 14, Justification::centredLeft); g.drawText("OCTAVE", 1014, 114, 70, 14, Justification::centredLeft);
     g.drawText("LENGTH", 1090, 114, 64, 14, Justification::centredLeft); g.drawText("SCALE", 944, 170, 140, 14, Justification::centredLeft);
@@ -360,10 +384,38 @@ void Panel::paint(Graphics& g) {
     g.setFont(caps(9.5f)); g.setColour(gold.withAlpha(0.85f));
     g.drawText("FILTER", 580, 322, 120, 14, Justification::centredLeft); g.drawText("MOTION", 840, 322, 120, 14, Justification::centredLeft);
     g.drawText("OUTPUT", 1086, 322, 72, 14, Justification::centredLeft);
-    g.setColour(line); g.fillRect(830.0f, 330.0f, 1.0f, 160.0f); g.fillRect(1078.0f, 330.0f, 1.0f, 160.0f);
-    // LFO lamp
-    float lv = proc.lfoView.load(), depth = proc.apvts.getRawParameterValue("lfodepth")->load();
-    g.setColour(violet.withAlpha(depth > 0.001f ? 0.25f + 0.75f * (0.5f + 0.5f * lv) : 0.15f)); g.fillEllipse(1038, 347, 10, 10);
+    g.setColour(line); g.fillRect(830.0f, 330.0f, 1.0f, 204.0f); g.fillRect(1078.0f, 330.0f, 1.0f, 204.0f);
+    // live filter response: the curve moves with CUTOFF / RESONANCE / LFO / ENV, the dot is the cutoff right now
+    {
+        Rectangle<float> gr(580, 372, 244, 58); g.setColour(well); g.fillRoundedRectangle(gr, 3); g.setColour(line); g.drawRoundedRectangle(gr, 3, 1);
+        g.setColour(line.withAlpha(0.6f)); for (double f : { 100.0, 1000.0, 10000.0 }) { float x = gr.getX() + (float) (std::log(f / 30) / std::log(20000.0 / 30)) * gr.getWidth(); g.fillRect(x, gr.getY() + 2, 1.0f, gr.getHeight() - 4); }
+        int type = (int) proc.apvts.getRawParameterValue("ftype")->load(); float rs = proc.apvts.getRawParameterValue("res")->load();
+        double knobFc = proc.apvts.getRawParameterValue("cutoff")->load(), liveFc = proc.cutoffView.load();
+        bool open = type <= 1 && knobFc >= 15900 && rs < 1e-4f && proc.apvts.getRawParameterValue("lfodepth")->load() < 1e-4f && std::abs(proc.apvts.getRawParameterValue("envamt")->load()) < 1e-4f;
+        if (type == 5 && knobFc >= 15900 && rs < 1e-4f) open = true;
+        double fc = open ? 20000.0 : (liveFc > 20 ? liveFc : knobFc);   // liveFc < 0 until audio runs
+        Path c; for (int i = 0; i <= 120; ++i) { double f = 30 * std::pow(20000.0 / 30, i / 120.0), m = open ? 1.0 : shamanfx::Shape::magnitude(type, fc, rs, f);
+            double db = jlimit(-36.0, 30.0, 20 * std::log10(m + 1e-9)); float x = gr.getX() + gr.getWidth() * i / 120.0f, y = gr.getY() + gr.getHeight() * (float) (0.62 - db / 66.0 * 0.95);
+            y = jlimit(gr.getY() + 2, gr.getBottom() - 2, y); if (i == 0) c.startNewSubPath(x, y); else c.lineTo(x, y); }
+        Path fill = c; fill.lineTo(gr.getRight(), gr.getBottom()); fill.lineTo(gr.getX(), gr.getBottom()); fill.closeSubPath();
+        g.setGradientFill(ColourGradient(gold.withAlpha(0.28f), 0, gr.getY(), gold.withAlpha(0.02f), 0, gr.getBottom(), false)); g.fillPath(fill);
+        g.setColour(gold); g.strokePath(c, PathStrokeType(1.6f));
+        if (!open) { float x = gr.getX() + (float) (std::log(fc / 30) / std::log(20000.0 / 30)) * gr.getWidth(); g.setColour(goldLight); g.fillEllipse(x - 3, gr.getY() + 3, 6, 6); }
+        g.setFont(monoFont(10.0f)); g.setColour(dim); g.drawText(open ? String("OPEN") : (fc >= 1000 ? String(fc / 1000, 2) + " kHz" : String(roundToInt(fc)) + " Hz"), gr.reduced(6, 3).toNearestInt(), Justification::topRight);
+    }
+    // LFO shape with a moving dot
+    {
+        Rectangle<float> lr(840, 372, 226, 58); g.setColour(well); g.fillRoundedRectangle(lr, 3); g.setColour(line); g.drawRoundedRectangle(lr, 3, 1);
+        int shp = (int) proc.apvts.getRawParameterValue("lfoshape")->load(); float depth = proc.apvts.getRawParameterValue("lfodepth")->load();
+        auto val = [shp](double f) { switch (shp) { case 1: return f < 0.5 ? 4 * f - 1 : 3 - 4 * f; case 2: return 2 * f - 1; case 3: return 1 - 2 * f; case 4: return f < 0.5 ? 1.0 : -1.0;
+                                                     case 5: { static const double v[] = { 0.3, -0.7, 0.9, -0.2, 0.5, -0.9, 0.1, 0.7 }; return v[(int) (f * 8) % 8]; } default: return std::sin(2 * MathConstants<double>::pi * f); } };
+        Path c; for (int i = 0; i <= 100; ++i) { double f = std::fmod(i / 50.0, 1.0); float x = lr.getX() + 6 + (lr.getWidth() - 12) * i / 100.0f, y = lr.getCentreY() - (float) val(f) * (lr.getHeight() * 0.36f);
+            if (i == 0) c.startNewSubPath(x, y); else c.lineTo(x, y); }
+        g.setColour(violet.withAlpha(depth > 0.001f ? 0.9f : 0.3f)); g.strokePath(c, PathStrokeType(1.5f));
+        float lv = proc.lfoView.load(); g.setColour(violet.withAlpha(depth > 0.001f ? 1.0f : 0.3f));
+        g.fillEllipse(lr.getRight() - 16, lr.getCentreY() - lv * lr.getHeight() * 0.36f - 4, 8, 8);
+        g.setFont(monoFont(10.0f)); g.setColour(dim); g.drawText(depth > 0.001f ? "LFO > CUTOFF" : "LFO OFF", lr.reduced(6, 3).toNearestInt(), Justification::topLeft);
+    }
 }
 
 void Panel::timerCallback() {
@@ -375,7 +427,7 @@ void Panel::timerCallback() {
     if (proc.currentPreset() != shownPreset) {        // preset changed from Ableton (automation / mapped MiniLab knob)
         shownPreset = proc.currentPreset(); if (!searching()) setTab(tab == kFav ? kFav : shamanfx::presets()[(size_t) shownPreset].category); else rebuildPresetList();
     }
-    repaint(600, 10, 532, 60); repaint(1086, 182, 72, 34); repaint(1034, 343, 18, 18);
+    repaint(600, 10, 532, 60); repaint(1086, 182, 72, 34); repaint(578, 370, 490, 62);
 }
 } // namespace fxui
 

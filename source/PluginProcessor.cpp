@@ -29,9 +29,9 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
     // ---- v2.0 live SHAPE (new IDs; defaults = filter fully open, so every saved sound stays exactly the same)
     StringArray ftypes; for (int t = 0; t < shamanfx::NumFilterTypes; ++t) ftypes.add(shamanfx::filterTypeName(t));
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "ftype", 2 }, "Filter Type", ftypes, 0));
-    NormalisableRange<float> cut(20.0f, 20000.0f, [](float a, float b, float v) { return a * std::pow(b / a, v); },
+    NormalisableRange<float> cut(40.0f, 16000.0f, [](float a, float b, float v) { return a * std::pow(b / a, v); },
                                  [](float a, float b, float x) { return std::log(x / a) / std::log(b / a); });
-    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "cutoff", 2 }, "Cutoff", cut, 20000.0f,
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "cutoff", 2 }, "Cutoff", cut, 16000.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return v >= 1000 ? String(v / 1000, v >= 10000 ? 1 : 2) + " kHz" : String(roundToInt(v)) + " Hz"; })));
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "res", 2 }, "Resonance", NormalisableRange<float>(0, 1), 0.0f, pct));
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "drive", 2 }, "Drive", NormalisableRange<float>(0, 24), 0.0f,
@@ -221,7 +221,7 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
         auto sc = [](float x) { float a = std::abs(x); return a < 0.9f ? x : std::copysign(0.9f + 0.099f * std::tanh((a - 0.9f) / 0.099f), x); };
         L[i] = sc(l); if (R) R[i] = sc(r); else L[i] = sc(0.5f * (l + r));
     }
-    lfoView = (float) shape.lfoValue();
+    lfoView = (float) shape.lfoValue(); cutoffView = (float) shape.currentCutoff();
 }
 
 File ShamanFXProcessor::renderToWavFile() {
@@ -245,12 +245,25 @@ File ShamanFXProcessor::renderToWavFile() {
 
 void ShamanFXProcessor::toggleFavourite(int p) { if (!favourites.erase(p)) favourites.insert(p); saveGlobalLists(); }
 void ShamanFXProcessor::toggleHidden(int p) { if (!hidden.erase(p)) hidden.insert(p); saveGlobalLists(); }
+void ShamanFXProcessor::toggleDisliked(int p) { if (!disliked.erase(p)) { disliked.insert(p); favourites.erase(p); } saveGlobalLists(); }
+void ShamanFXProcessor::toggleLiked(int p) { if (!favourites.erase(p)) { favourites.insert(p); disliked.erase(p); } saveGlobalLists(); }
+juce::File ShamanFXProcessor::exportRatings() {   // a plain text file on the Desktop that Yaniv sends to Boni
+    juce::File f = juce::File::getSpecialLocation(juce::File::userDesktopDirectory).getChildFile("SHAMAN FX ratings.txt");
+    juce::String t; t << "SHAMAN FX " << JucePlugin_VersionString << " ratings  " << juce::Time::getCurrentTime().toString(true, true) << "\n";
+    auto line = [&](const char* tag, int i) { const auto& pr = shamanfx::presets()[(size_t) i];
+        t << tag << "\t" << i << "\t" << shamanfx::categoryName(pr.category) << "\t" << pr.name << "\n"; };
+    for (int i : favourites) line("LIKE", i);
+    for (int i : disliked) line("DISLIKE", i);
+    for (int i : hidden) line("HIDDEN", i);
+    f.replaceWithText(t); return f;
+}
 static String setToString(const std::set<int>& s) { StringArray a; for (int i : s) a.add(String(i)); return a.joinIntoString(","); }
 static std::set<int> stringToSet(const String& t) { std::set<int> s; for (auto& x : StringArray::fromTokens(t, ",", "")) if (x.isNotEmpty()) s.insert(x.getIntValue()); return s; }
 void ShamanFXProcessor::saveGlobalLists() {   // favourites and hidden follow you into every project
-    globalProps->setValue("favourites", setToString(favourites)); globalProps->setValue("hidden", setToString(hidden)); globalProps->saveIfNeeded();
+    globalProps->setValue("favourites", setToString(favourites)); globalProps->setValue("hidden", setToString(hidden));
+    globalProps->setValue("disliked", setToString(disliked)); globalProps->saveIfNeeded();
 }
-void ShamanFXProcessor::loadGlobalLists() { favourites = stringToSet(globalProps->getValue("favourites")); hidden = stringToSet(globalProps->getValue("hidden")); }
+void ShamanFXProcessor::loadGlobalLists() { favourites = stringToSet(globalProps->getValue("favourites")); hidden = stringToSet(globalProps->getValue("hidden")); disliked = stringToSet(globalProps->getValue("disliked")); }
 
 void ShamanFXProcessor::getStateInformation(MemoryBlock& dest) {
     auto st = apvts.copyState(); StringArray pd; for (int p : pads) pd.add(String(p));

@@ -39,6 +39,16 @@ int main() {
     { ShapeParams p; p.cutoff = 1000; p.lfoDepth = 1; p.lfoRate = 2; Shape s; s.prepare(SR); s.set(p); s.reset(); double mn = 9, mx = -9; float l = 0, r = 0;
       for (int i = 0; i < 48000; ++i) { s.process(l, r, i / SR * 145 / 60, 145); mn = std::min(mn, s.lfoValue()); mx = std::max(mx, s.lfoValue()); }
       CHECK(mx > 0.99 && mn < -0.99, "tempo-synced LFO sweeps full range (%.2f .. %.2f)", mn, mx); }
+    { // v2.1: the knob must be "alive": across 25%..75% of its travel the level at 1 kHz must change a lot
+      auto cutAt = [](double v) { return 40 * std::pow(400.0, v); };
+      double lo = Shape::magnitude(FiltLP24, cutAt(0.25), 0.3, 1000), hi = Shape::magnitude(FiltLP24, cutAt(0.75), 0.3, 1000);
+      CHECK(20 * std::log10(hi / lo) > 24, "CUTOFF knob 25%%->75%% moves 1 kHz by %.1f dB", 20 * std::log10(hi / lo));
+      double r0 = Shape::magnitude(FiltLP12, 1000, 0, 1000), r5 = Shape::magnitude(FiltLP12, 1000, 0.5, 1000), r1 = Shape::magnitude(FiltLP12, 1000, 1, 1000);
+      CHECK(20 * std::log10(r5 / r0) > 15 && 20 * std::log10(r1 / r0) > 30, "RESONANCE peak: half %.1f dB, full %.1f dB", 20 * std::log10(r5 / r0), 20 * std::log10(r1 / r0)); }
+    { ShapeParams a; a.type = FiltLadder; a.cutoff = 1000; ShapeParams b = a; b.res = 0.9; auto s = sine(1000, 96000);
+      double ea = run(a, s), eb = run(b, s); CHECK(eb > ea * 4, "LADDER resonance boosts the cutoff (+%.1f dB)", 10 * std::log10(eb / ea)); }
+    { ShapeParams p; p.type = FiltLadder; p.cutoff = 800; std::vector<float> L, D; run(p, n, &L); ShapeParams o; run(o, n, &D);
+      double r = hiEnergy(L) / hiEnergy(D); CHECK(r < 0.01, "LADDER 800 Hz removes highs (%.4f)", r); }
     printf(fails ? "\n%d SHAPE TEST(S) FAILED\n" : "\nALL SHAPE TESTS PASSED\n", fails);
     return fails ? 1 : 0;
 }
