@@ -61,6 +61,7 @@ public:
     std::array<std::atomic<int>, numPads> padFlash {};
     std::atomic<int> mainFlash { 0 };
     std::atomic<bool> rendering { false };
+    bool padReady() { std::lock_guard<std::mutex> l(bufLock); return padBuf[numPads - 1] != nullptr && padBufB[numPads - 1] != nullptr; }
     int activeVoiceCount() const { int c = 0; for (auto& v : voices) c += v.active; return c; }   // for tests
     double bpm() const { return hostBpm.load(); }
     static juce::String keyName(int k);
@@ -73,9 +74,9 @@ private:
     shamanfx::SoundParams padSound(int pad) const;
 
     static constexpr int kXfade = 1024, kLoopXf = 1536;
-    struct Voice { Buffer buf, old; size_t pos = 0, oldPos = 0; int xf = 0, xfLen = 1024; float gain = 0, env = 1; bool active = false, release = false, loop = false; int source = -1, note = -1; };
+    struct Voice { Buffer buf, old; size_t pos = 0, oldPos = 0, played = 0, minLen = 0; int xf = 0, xfLen = 1024; float gain = 0, env = 1, relStep = 0, relSoft = 0; bool active = false, release = false, pendingRelease = false, loop = false, equalPower = false, isB = false; int source = -1, note = -1; };
     std::array<Voice, 16> voices;
-    Buffer mainBuf; std::array<Buffer, numPads> padBuf;
+    Buffer mainBuf, mainBufB; std::array<Buffer, numPads> padBuf, padBufB;   // B = a second take (other seed): held sounds alternate A/B so the loop never repeats itself
     std::mutex bufLock;                               // guards swapping the shared_ptrs (never held while rendering)
     std::atomic<int> renderVersion { 1 }; int renderedVersion = 0;
     std::atomic<double> hostBpm { 145.0 }, sampleRateA { 44100.0 };

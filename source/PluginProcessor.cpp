@@ -125,6 +125,18 @@ void ShamanFXProcessor::run() {
             auto b = std::make_shared<shamanfx::Stereo>(g.render(padSound(p)));
             std::lock_guard<std::mutex> l(bufLock); padBuf[(size_t) p] = b; padVersion[(size_t) p] = want;
         }
+        // second takes (B) for smooth, non-repeating loops when a pad or key is held
+        if (renderVersion.load() == want && !threadShouldExit()) {
+            auto spB = currentSound(); spB.seed += 7919;
+            auto mB = std::make_shared<shamanfx::Stereo>(g.render(spB));
+            { std::lock_guard<std::mutex> l(bufLock); mainBufB = mB; }
+            for (int p = 0; p < numPads && !threadShouldExit(); ++p) {
+                if (renderVersion.load() != want) break;
+                auto q = padSound(p); q.seed += 7919;
+                auto b = std::make_shared<shamanfx::Stereo>(g.render(q));
+                std::lock_guard<std::mutex> l(bufLock); padBufB[(size_t) p] = b;
+            }
+        }
         rendering = false;
     }
 }
@@ -147,15 +159,26 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     std::unique_lock<std::mutex> lk(bufLock, std::try_to_lock);   // never block the audio thread
     if (lk.owns_lock()) {
         for (auto& v : voices) { if (!v.active || v.release) continue;
-            const Buffer& now = v.source < 0 ? mainBuf : padBuf[(size_t) v.source];
+            const Buffer& now = v.source < 0 ? (v.isB ? mainBufB : mainBuf) : (v.isB ? padBufB[(size_t) v.source] : padBuf[(size_t) v.source]);
             if (now && now != v.buf && v.xf == 0) { v.old = v.buf; v.oldPos = v.pos; v.buf = now; v.xf = v.xfLen = kXfade; } }
     }
     auto startVoice = [this, hold](int t0, const Buffer& b, float gain, int source, int note) {
         if (!b) return;
         Voice* slot = nullptr; for (auto& v : voices) if (!v.active) { slot = &v; break; }
-        if (!slot) { slot = &voices[0]; for (auto& v : voices) if (v.pos > slot->pos) slot = &v; }   // steal the oldest
+        if (!slot) { slot = &voices[0]; for (auto& v : voices) if (v.played > slot->played) slot = &v; }   // steal the oldest
         *slot = Voice(); slot->buf = b; slot->gain = gain; slot->active = true; slot->source = source; slot->note = note; (void) t0;
-        slot->loop = hold && note >= 0;                                 // held key or pad = seamless loop until released
+        // v2.1.1: a tap plays a minimum length that suits the sound type; holding longer keeps it going (A/B takes, long crossfades).
+        //   transitions (risers / impacts / downlifters / zaps): the whole sound, once
+        //   beds (atmos, rain & water, underwater, forest, voices, horror): at least 6 s / 2 bars, 1.5 s fade-out
+        //   everything else: at least 3 s / 1 bar, 0.8 s fade-out
+        int preset = source < 0 ? currentPreset() : pads[(size_t) source];
+        int cat = shamanfx::presets()[(size_t) jlimit(0, shamanfx::numPresets() - 1, preset)].category;
+        bool transition = cat == shamanfx::CatRisers || cat == shamanfx::CatImpacts || cat == shamanfx::CatDowns || cat == shamanfx::CatZaps;
+        bool bed = cat == shamanfx::CatAtmos || cat == shamanfx::CatRain || cat == shamanfx::CatOcean || cat == shamanfx::CatForest || cat == shamanfx::CatVoices;
+        const double srN = sampleRateA.load(), barSec = 240.0 / std::max(20.0, hostBpm.load());
+        slot->minLen = transition ? b->size() : (size_t) (srN * (bed ? std::max(6.0, 2 * barSec) : std::max(3.0, barSec)));
+        slot->relSoft = 1.0f / ((bed ? 1.5f : transition ? 0.25f : 0.8f) * (float) srN);
+        slot->loop = hold && note >= 0 && !transition;                  // held key or pad = seamless loop until released
     };
     struct Ev { int t; int kind; int note; float g; };                // kind: 0 on main, 1 on pad, 2 off, 3 preview
     std::array<Ev, 64> evs; size_t ne = 0;
@@ -177,8 +200,8 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
         else if (msg.isNoteOff()) push({ m.samplePosition, 2, note, 0 });
         else if (msg.isAllNotesOff() || msg.isAllSoundOff()) for (auto& v : voices) v.release = true;
     }
-    Buffer mb, pb[numPads];
-    if (lk.owns_lock()) { mb = mainBuf; for (int p = 0; p < numPads; ++p) pb[p] = padBuf[(size_t) p]; lk.unlock(); }
+    Buffer mb, pb[numPads], mbB, pbB[numPads];
+    if (lk.owns_lock()) { mb = mainBuf; mbB = mainBufB; for (int p = 0; p < numPads; ++p) { pb[p] = padBuf[(size_t) p]; pbB[p] = padBufB[(size_t) p]; } lk.unlock(); }
 
     const float target = Decibels::decibelsToGain(apvts.getRawParameterValue("volume")->load());
     const float toneT = apvts.getRawParameterValue("tone")->load();
@@ -187,31 +210,44 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     shape.set(shapeParams());
     const double bpmNow = hostBpm.load(), beatsPerSample = bpmNow / 60.0 / sampleRateA.load();
     float* L = buffer.getWritePointer(0); float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
-    const float relStep = 1.0f / (0.04f * (float) sampleRateA.load());     // 40 ms release: stops without a click
+    const float relStep = 1.0f / (0.04f * (float) sampleRateA.load());     // 40 ms: STOP / transport stop
+    const float relSoft = 1.0f / (0.25f * (float) sampleRateA.load());     // 250 ms: letting go of a pad or key fades out musically
     const double srd = sampleRateA.load();
     size_t e = 0;
     for (int i = 0, nS = buffer.getNumSamples(); i < nS; ++i) {
         while (e < ne && evs[e].t <= i) { const Ev& ev = evs[e++];
             if (ev.kind == 0 || ev.kind == 3) { startVoice(i, mb, ev.g, -1, ev.note); shape.trigger(); }
             else if (ev.kind == 1) { startVoice(i, pb[ev.note - firstPadNote], ev.g, ev.note - firstPadNote, ev.note); shape.trigger(); }
-            else if (hold) for (auto& v : voices) if (v.active && v.note == ev.note) v.release = true; }
+            else if (hold) for (auto& v : voices) if (v.active && v.note == ev.note && !v.release) {
+                if (v.played < v.minLen) v.pendingRelease = true;           // short tap: finish the minimum length first
+                else { v.release = true; v.relStep = v.relSoft > 0 ? v.relSoft : relSoft; } } }
         volGain += (target - volGain) * 0.001f;
         toneS += (toneT - toneS) * 0.0015f;
         if ((i & 31) == 0) {   // TONE: 300 Hz (dark) to 18 kHz (open)
             double fc = 300.0 * std::pow(18000.0 / 300.0, (double) toneS); toneG = (float) std::tan(M_PI * std::min(fc, srd * 0.45) / srd); }
         float l = 0, r = 0;
         for (auto& v : voices) { if (!v.active) continue;
-            if (v.loop && !v.release && v.xf == 0 && v.pos + (size_t) kLoopXf >= v.buf->size() && v.buf->size() > (size_t) kLoopXf * 4) {
-                v.old = v.buf; v.oldPos = v.pos; v.pos = 0; v.xf = v.xfLen = kLoopXf; }       // wrap with a crossfade: no gap, no click
+            if (v.pendingRelease && v.played >= v.minLen) { v.pendingRelease = false; v.release = true; v.relStep = v.relSoft > 0 ? v.relSoft : relSoft; }
+            // v2.1.1 loop: well before the end (skipping the sound's own fade-out) blend over 0.4-2 s into the OTHER take (A <-> B),
+            // entering it after its intro swell. Equal-power curve = no dip, no bump, no audible "restart".
+            const size_t sz = v.buf->size(), loopXf = (size_t) jlimit(0.4 * srd, 2.0 * srd, 0.2 * (double) sz);
+            const size_t loopEnd = (size_t) (0.9 * (double) sz), loopIn = std::min((size_t) (0.5 * srd), sz / 8);
+            if (v.loop && !v.release && v.xf == 0 && sz > (size_t) kLoopXf * 4 && loopEnd > loopXf && v.pos + loopXf >= loopEnd) {
+                Buffer next = v.buf;
+                { const Buffer& a = v.source < 0 ? mb : pb[v.source]; const Buffer& bb = v.source < 0 ? mbB : pbB[v.source];
+                  if (bb && a && bb->size() == a->size()) { next = v.isB ? a : bb; v.isB = !v.isB; } }
+                v.old = v.buf; v.oldPos = v.pos; v.buf = next; v.pos = std::min(loopIn, next->size() / 8); v.xf = v.xfLen = (int) loopXf; v.equalPower = true; }
             if (v.pos >= v.buf->size()) { if (v.loop && !v.release) v.pos = 0; else { v.active = false; continue; } }
             const size_t rp = rev ? v.buf->size() - 1 - v.pos : v.pos;      // REVERSE: read the sound backwards
             float vl = v.buf->L[rp], vr = v.buf->R[rp];
             if (v.xf > 0) {                                           // crossfade old render -> new render
                 float w = (float) v.xf / (float) v.xfLen, ol = 0, orr = 0;
+                float gNew = 1 - w, gOld = w;
+                if (v.equalPower) { gNew = std::sin(0.5f * MathConstants<float>::pi * (1 - w)); gOld = std::cos(0.5f * MathConstants<float>::pi * (1 - w)); }
                 if (v.old && v.oldPos < v.old->size()) { size_t op = rev ? v.old->size() - 1 - v.oldPos : v.oldPos; ol = v.old->L[op]; orr = v.old->R[op]; }
-                vl = vl * (1 - w) + ol * w; vr = vr * (1 - w) + orr * w; ++v.oldPos; if (--v.xf == 0) v.old.reset(); }
-            if (v.release) { v.env -= relStep; if (v.env <= 0) { v.active = false; v.buf.reset(); v.old.reset(); continue; } }
-            l += vl * v.gain * v.env; r += vr * v.gain * v.env; ++v.pos; }
+                vl = vl * gNew + ol * gOld; vr = vr * gNew + orr * gOld; ++v.oldPos; if (--v.xf == 0) { v.old.reset(); v.equalPower = false; } }
+            if (v.release) { v.env -= v.relStep > 0 ? v.relStep : relStep; if (v.env <= 0) { v.active = false; v.buf.reset(); v.old.reset(); continue; } }
+            l += vl * v.gain * v.env; r += vr * v.gain * v.env; ++v.pos; ++v.played; }
         // live TONE: 2-pole TPT low-pass, smooth under modulation
         auto lp = [&](float x, float* z) { float g = toneG, k = 1.414f, a1 = 1 / (1 + g * (g + k));
             float v3 = x - z[1], v1 = a1 * z[0] + g * a1 * v3, v2 = z[1] + g * v1; z[0] = 2 * v1 - z[0]; z[1] = 2 * v2 - z[1]; return v2; };

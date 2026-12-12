@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ShamanFX VERSION 2.1.0)
+project(ShamanFX VERSION 2.1.1)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -49,6 +49,14 @@ if(SHAMAN_BUILD_PLUGIN)
   target_include_directories(ShamanFXSnapshot PRIVATE core source)
   target_compile_definitions(ShamanFXSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=0 JUCE_JACK=0
     JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_STANDALONE_APPLICATION=1)
+  # pad playback simulator (local check of taps / holds / loop smoothness)
+  juce_add_console_app(ShamanFXPadSim PRODUCT_NAME "SHAMAN FX PadSim")
+  target_sources(ShamanFXPadSim PRIVATE tools/padsim.cpp source/PluginProcessor.cpp source/PluginEditor.cpp source/NativeDrag.cpp)
+  target_include_directories(ShamanFXPadSim PRIVATE core source)
+  target_compile_definitions(ShamanFXPadSim PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=0 JUCE_JACK=0
+    JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_STANDALONE_APPLICATION=1)
+  target_link_libraries(ShamanFXPadSim PRIVATE ShamanFXData juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_extra
+    PUBLIC juce::juce_recommended_config_flags)
   target_link_libraries(ShamanFXSnapshot PRIVATE ShamanFXData juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_extra
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()
