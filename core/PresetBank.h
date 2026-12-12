@@ -126,10 +126,17 @@ inline const std::vector<Preset>& presets() {
                 v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
             }
         // v2.3: live instruments. 8 characters each. Appended at the end.
-        for (int f = FirstV23; f < NumFamilies; ++f)
+        for (int f = FirstV23; f < FirstV24A; ++f)
             for (int c = 0; c < 8; ++c) {
                 SoundParams sp; sp.family = f; sp.psych = more[c].psych; sp.scale = more[c].scale; sp.sub = false;
                 sp.tone = more[c].tone; sp.space = more[c].space; sp.lengthBars = more[c].len; sp.seed = 8000 + f * 8 + c;
+                v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
+            }
+        // v2.4 batch A: Tribal, Sci-Fi, Zaps, Machines: 8 characters each. Appended at the end.
+        for (int f = FirstV24A; f <= McJetFlyby; ++f)
+            for (int c = 0; c < 8; ++c) {
+                SoundParams sp; sp.family = f; sp.psych = more[c].psych; sp.scale = more[c].scale; sp.sub = more[c].sub;
+                sp.tone = more[c].tone; sp.space = more[c].space; sp.lengthBars = more[c].len; sp.seed = 9000 + f * 8 + c;
                 v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
             }
         return v;

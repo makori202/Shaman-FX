@@ -49,10 +49,59 @@ enum Family { Bubbles, Lasers, AlienTalk, AcidSquiggle, PhaserDrone, Glitch, UFO
               FldWolfHowl, FldWolfPack, FldRaven, FldLoonSpirit, FldLoonLake, FldMonkeyLaughs, FldMonkeyTroop, FldInsectGrains, FldLaughStutter, FldBuried, FldOkiku, FldParanormal, FldCreepy, FldDoorKnocks, FldRavenNight, FldRotorSync, FldMotoDoppler, FldHeliRise, FldDarkImpact, FldWoodCrack, FldMetalHit, FldSwooshRise, FldSlowSwooshRise, FldBoingPerc, FldPagePerc, FldIceSteps, FldAmbience,
               // --- v2.3 live instruments (append only)
               InstSitar, InstTanpura, InstOud, InstKalimba, InstMarimba, InstHandpan, InstSteelDrum, InstGong, InstSingingBowl, InstTabla, InstDarbuka, InstFrameDrum, InstDidgeridoo, InstBansuri, InstJawHarp,
+              // --- v2.4 batch A: Tribal, Sci-Fi, Zaps, Machines (append only)
+              TrDjembe, TrTalkingDrum, TrLogDrum, TrRitualRattle, TrBoneClacks, TrTaiko, TrSurdo, TrOceanDrum, TrBullroarer, TrRainstick, TrUdu, SfComputer, SfScanner, SfWarpEngine, SfLaserBattle, SfForceField, SfTractorBeam, SfMorse, SfSatellite, SfGlitchComms, SfHyperspace, SfAlarm, ZpFM, ZpNoise, ZpLaserStack, ZpPingPong, ZpEchoRise, ZpReverse, ZpBit, ZpSub, ZpChirp, ZpBurst, ZpMetal, McFactory, McServo, McDrill, McSteam, McConveyor, McEngineIdle, McTurbine, McTrain, McTypewriter, McHydraulic, McHum, McJetFlyby,
               NumFamilies };
-constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah, FirstV20 = OvertoneRiser, FirstV22 = FldWolfHowl, FirstV23 = InstSitar;
+constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah, FirstV20 = OvertoneRiser, FirstV22 = FldWolfHowl, FirstV23 = InstSitar, FirstV24A = TrDjembe;
 enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, CatZaps, CatClassics, CatHorror, CatMachines, CatInstruments, NumCategories };
 inline int categoryOf(int f) {
+    switch (f) {
+        case TrDjembe: return CatTribal;
+        case TrTalkingDrum: return CatTribal;
+        case TrLogDrum: return CatTribal;
+        case TrRitualRattle: return CatTribal;
+        case TrBoneClacks: return CatTribal;
+        case TrTaiko: return CatTribal;
+        case TrSurdo: return CatTribal;
+        case TrOceanDrum: return CatTribal;
+        case TrBullroarer: return CatTribal;
+        case TrRainstick: return CatTribal;
+        case TrUdu: return CatTribal;
+        case SfComputer: return CatSciFi;
+        case SfScanner: return CatSciFi;
+        case SfWarpEngine: return CatSciFi;
+        case SfLaserBattle: return CatSciFi;
+        case SfForceField: return CatSciFi;
+        case SfTractorBeam: return CatSciFi;
+        case SfMorse: return CatSciFi;
+        case SfSatellite: return CatSciFi;
+        case SfGlitchComms: return CatSciFi;
+        case SfHyperspace: return CatSciFi;
+        case SfAlarm: return CatSciFi;
+        case ZpFM: return CatZaps;
+        case ZpNoise: return CatZaps;
+        case ZpLaserStack: return CatZaps;
+        case ZpPingPong: return CatZaps;
+        case ZpEchoRise: return CatZaps;
+        case ZpReverse: return CatZaps;
+        case ZpBit: return CatZaps;
+        case ZpSub: return CatZaps;
+        case ZpChirp: return CatZaps;
+        case ZpBurst: return CatZaps;
+        case ZpMetal: return CatZaps;
+        case McFactory: return CatMachines;
+        case McServo: return CatMachines;
+        case McDrill: return CatMachines;
+        case McSteam: return CatMachines;
+        case McConveyor: return CatMachines;
+        case McEngineIdle: return CatMachines;
+        case McTurbine: return CatMachines;
+        case McTrain: return CatMachines;
+        case McTypewriter: return CatMachines;
+        case McHydraulic: return CatMachines;
+        case McHum: return CatMachines;
+        case McJetFlyby: return CatMachines;
+        default: break; }
     if (f >= FirstV23) return CatInstruments;
     if (f >= FirstV22) switch (f) {
         case FldWolfHowl: return CatAnimals;
@@ -116,7 +165,8 @@ inline const char* familyName(int f) {
                                "Overtone Riser", "Gated Choir", "Zap Shot", "Zap Snare", "Zap Roll", "Zap Rhythm",
                                "Goa Sync Sweep", "Distorted Squelch", "S&H Crawler", "Vowel Talker", "Psy Growl FX", "Delay Throw", "Ring Crystals", "Reverse Tonal Hit",
                                "Wolf Howl Shaman", "Wolf Pack", "Raven Calls", "Loon Spirit", "Loon Lake", "Monkey Laugh Stutter", "Monkey Troop", "Insect Grains", "Jungle Laugh Stutter", "Buried Secrets", "Okiku Well", "Paranormal", "Creepy Depths", "Door Knocks", "Raven Night", "Rotor Sync", "Moto Doppler", "Heli Rise", "Dark Impact Field", "Wood Crack Hit", "Metal Sheath Hit", "Swoosh Rise", "Slow Swoosh Rise", "Boing Perc", "Page Flip Perc", "Ice Steps Groove", "Field Ambience",
-                               "Sitar", "Tanpura Drone", "Oud", "Kalimba", "Marimba", "Handpan", "Steel Drum", "Gong", "Singing Bowl", "Tabla", "Darbuka", "Frame Drum", "Didgeridoo", "Bansuri Flute", "Jaw Harp" };
+                               "Sitar", "Tanpura Drone", "Oud", "Kalimba", "Marimba", "Handpan", "Steel Drum", "Gong", "Singing Bowl", "Tabla", "Darbuka", "Frame Drum", "Didgeridoo", "Bansuri Flute", "Jaw Harp" ,
+                               "Djembe", "Talking Drum", "Log Drum", "Ritual Rattle", "Bone Clacks", "Taiko", "Surdo Pulse", "Ocean Drum", "Bullroarer", "Rainstick", "Udu", "Computer Chatter", "Scanner Sweep", "Warp Engine", "Laser Battle", "Force Field", "Tractor Beam", "Morse Signal", "Satellite Pings", "Glitch Comms", "Hyperspace", "Alarm Pulse", "FM Zap", "Noise Zap", "Laser Zap Stack", "Ping-Pong Zap", "Zap Echo Rise", "Reverse Zap", "Bit Zap", "Sub Zap", "Chirp Zap", "Zap Burst", "Metal Zap", "Factory Pulse", "Servo Motor", "Drill Spin", "Steam Valve", "Conveyor Clank", "Engine Idle", "Turbine Spool", "Train Pass", "Typewriter", "Hydraulic Press", "Electric Hum", "Jet Flyby" };
     return n[f];
 }
 enum Scale { Minor, Phrygian, PhrygianDominant, HarmonicMinor, Dorian, Locrian, HungarianMinor, MinorPentatonic, NumScales };
@@ -371,6 +421,51 @@ public:
             case InstDidgeridoo: instDidgeridoo(); break;
             case InstBansuri: instBansuri(); break;
             case InstJawHarp: instJawHarp(); break;
+            case TrDjembe: trDjembe(); break;
+            case TrTalkingDrum: trTalkingDrum(); break;
+            case TrLogDrum: trLogDrum(); break;
+            case TrRitualRattle: trRitualRattle(); break;
+            case TrBoneClacks: trBoneClacks(); break;
+            case TrTaiko: trTaiko(); break;
+            case TrSurdo: trSurdo(); break;
+            case TrOceanDrum: trOceanDrum(); break;
+            case TrBullroarer: trBullroarer(); break;
+            case TrRainstick: trRainstick(); break;
+            case TrUdu: trUdu(); break;
+            case SfComputer: sfComputer(); break;
+            case SfScanner: sfScanner(); break;
+            case SfWarpEngine: sfWarpEngine(); break;
+            case SfLaserBattle: sfLaserBattle(); break;
+            case SfForceField: sfForceField(); break;
+            case SfTractorBeam: sfTractorBeam(); break;
+            case SfMorse: sfMorse(); break;
+            case SfSatellite: sfSatellite(); break;
+            case SfGlitchComms: sfGlitchComms(); break;
+            case SfHyperspace: sfHyperspace(); break;
+            case SfAlarm: sfAlarm(); break;
+            case ZpFM: zpFM(); break;
+            case ZpNoise: zpNoise(); break;
+            case ZpLaserStack: zpLaserStack(); break;
+            case ZpPingPong: zpPingPong(); break;
+            case ZpEchoRise: zpEchoRise(); break;
+            case ZpReverse: zpReverse(); break;
+            case ZpBit: zpBit(); break;
+            case ZpSub: zpSub(); break;
+            case ZpChirp: zpChirp(); break;
+            case ZpBurst: zpBurst(); break;
+            case ZpMetal: zpMetal(); break;
+            case McFactory: mcFactory(); break;
+            case McServo: mcServo(); break;
+            case McDrill: mcDrill(); break;
+            case McSteam: mcSteam(); break;
+            case McConveyor: mcConveyor(); break;
+            case McEngineIdle: mcEngineIdle(); break;
+            case McTurbine: mcTurbine(); break;
+            case McTrain: mcTrain(); break;
+            case McTypewriter: mcTypewriter(); break;
+            case McHydraulic: mcHydraulic(); break;
+            case McHum: mcHum(); break;
+            case McJetFlyby: mcJetFlyby(); break;
             default: break;
         }
         if (!stereoDone) { L = mono; R = mono; }
@@ -2326,6 +2421,121 @@ private:
             double env = (k % 2 == 0 || ps() > 0.5 ? 1.0 : 0.6) * std::exp(-sx / (0.12 + 0.2 * ps()));                           // re-plucked every 1/16
             s[i] = (0.8 * mouth(src) + 0.15 * src) * env; }
         fade(s, at(0.003), at(0.05)); panAdd(s, 0, 0.5, 1.0); reverbAmt = 0.15; delayFb = 0.25; }
+
+
+    // ================= v2.4 batch A: Tribal, Sci-Fi, Zaps, Machines (fill every category to 15 families) =================
+    std::vector<double> toneBurst(double f0, double f1, double dur, int wave, double decay) {   // wave 0 sine 1 square-ish 2 saw; f0 -> f1 exponential
+        std::vector<double> s(at(dur)); double ph = 0;
+        for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, x = t / dur, f = f0 * std::pow(f1 / f0, x); double y;
+            if (wave == 2) y = blepSaw(ph, f, sr) * 0.6; else { ph += f / sr; ph -= std::floor(ph); y = wave == 1 ? std::tanh(4 * std::sin(2 * M_PI * ph)) * 0.6 : std::sin(2 * M_PI * ph); }
+            s[i] = y * std::exp(-t / decay); }
+        fade(s, at(0.001), at(std::min(0.02, dur * 0.3))); return s; }
+    std::vector<double> noiseBurst(double dur, double fc, double q, double decay, double fcEnd = 0) {
+        std::vector<double> s(at(dur)); SVF f; double pk = 0; for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, c = fcEnd > 0 ? fc * std::pow(fcEnd / fc, t / dur) : fc;
+            pk += 0.12 * (noise() - pk);                                            // pink-ish source: less hiss than white noise
+            s[i] = f.band(pk * 3, std::min(c, sr * 0.45), q, sr) * std::exp(-t / decay); }
+        fade(s, at(0.0005), at(std::min(0.02, dur * 0.3))); return s; }
+    template <class F> void grid(double step, double dens, F hit) {      // calls hit(k, t) on a 16-step pattern repeated over the length
+        std::vector<int> pat(16); for (int k = 0; k < 16; ++k) pat[(size_t) k] = k == 0 || rnd() < dens;
+        for (int k = 0; k < (int) std::round(total() / step); ++k) if (pat[(size_t) (k % 16)]) hit(k, k * step); }
+
+    // --- Tribal
+    void trDjembe() { stereoInit(); grid(s16, 0.35 + 0.3 * ps(), [&](int k, double t) { int kind = k % 4 == 0 ? 0 : rndi(1, 2);
+            auto s = kind == 0 ? drumHit(85 * om_(), 0.6, 1.6, 0.05, 0) : kind == 1 ? drumHit(260 * om_(), 0.25, 0.6, 0.25, 0) : drumHit(330 * om_(), 0.15, 0.3, 0.6, 0);
+            panAdd(s, t, 0.4 + 0.2 * kind / 2.0, kind == 0 ? 1.0 : 0.7); }); reverbAmt = 0.15; delayFb = 0.12; }
+    void trTalkingDrum() { stereoInit(); grid(s16, 0.3 + 0.3 * ps(), [&](int k, double t) { (void) k; double bend = (rnd() < 0.5 ? 1 : -1) * (0.3 + 0.5 * rnd());
+            panAdd(drumHit(note(rndi(0, 4), 2), 0.45, 1.2, 0.08, bend), t, 0.5, 0.8); }); reverbAmt = 0.15; delayFb = 0.2; }
+    void trLogDrum() { stereoInit(); grid(s16, 0.35 + 0.3 * ps(), [&](int k, double t) { (void) k;
+            panAdd(modal(note(rndi(0, 5), 3), 0.5, { { 1, 0.25, 1 }, { 2.76, 0.08, 0.4 }, { 5.4, 0.03, 0.15 } }, 0.004), t, 0.3 + 0.4 * rnd(), 0.7); }); reverbAmt = 0.15; delayFb = 0.2; }
+    void trRitualRattle() { stereoInit(); grid(s16, 0.6 + 0.3 * ps(), [&](int k, double t) { panAdd(noiseBurst(0.12, 2200 * std::sqrt(om_()), 1.8, k % 4 == 0 ? 0.05 : 0.025), t, k % 2 ? 0.65 : 0.35, k % 4 == 0 ? 0.9 : 0.5); });
+        reverbAmt = 0.12; delayFb = 0.1; }
+    void trBoneClacks() { stereoInit(); grid(s16, 0.4 + 0.3 * ps(), [&](int k, double t) { (void) k;
+            panAdd(modal(1400 * om_() * (0.9 + 0.2 * rnd()), 0.15, { { 1, 0.04, 1 }, { 2.3, 0.02, 0.5 } }, 0.0008), t, 0.3 + 0.4 * rnd(), 0.6); }); reverbAmt = 0.2; delayFb = 0.25; }
+    void trTaiko() { stereoInit(); for (double t = 0; t < total() - 0.1; t += beat * (ps() > 0.6 ? 1 : 2)) panAdd(drumHit(60 * om_(), std::min(1.5, total() - t), 2.5, 0.12, 0.05), t, 0.5, 1.0);
+        reverbAmt = 0.35; delayFb = 0.05; }
+    void trSurdo() { stereoInit(); for (double t = 0; t < total() - 0.1; t += beat) { bool open = std::fmod(t, 2 * beat) > beat * 0.5;
+            panAdd(drumHit(55 * om_(), 0.6, open ? 2.0 : 0.5, 0.05, 0), t, 0.5, open ? 1.0 : 0.6); } reverbAmt = 0.15; delayFb = 0.05; }
+    void trOceanDrum() { stereoInit(); for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N); SVF f; double c = 0;
+            for (size_t i = 0; i < N; ++i) { double x = std::fmod(i / sr / (bar * (ps() > 0.5 ? 1 : 2)), 1.0), sw = 0.5 - 0.5 * std::cos(2 * M_PI * x); c = (300 + 1500 * sw) * om_();
+                s[i] = f.band(noise() * (0.7 + 0.3 * (rnd() < 0.02)), c, 0.9, sr) * (0.2 + 0.8 * sw); } (ch ? R : L) = s; } stereoDone = true; reverbAmt = 0.2; delayFb = 0.05; }
+    void trBullroarer() { stereoInit(); std::vector<double> s(N); SVF f; double ph = 0; for (size_t i = 0; i < N; ++i) { double t = i / sr; ph += 2 * M_PI * 0.7 / sr;
+            double fc = 300 * om_() * (1 + 0.6 * std::sin(ph)), am = 0.5 + 0.5 * std::sin(2 * M_PI * 2.0 * t); s[i] = f.band(noise(), fc, 6, sr) * am; }
+        for (size_t i = 0; i < N; ++i) { double pan = 0.5 + 0.4 * std::sin(2 * M_PI * 0.7 * i / sr); L[i] = s[i] * std::cos(pan * M_PI / 2); R[i] = s[i] * std::sin(pan * M_PI / 2); } reverbAmt = 0.3; delayFb = 0.1; }
+    void trRainstick() { stereoInit(); for (double t0 = 0; t0 < total() - 0.5; t0 += bar * 2) { int n = 400; for (int k = 0; k < n; ++k) { double x = (double) k / n, t = t0 + std::min(bar * 2, total() - t0 - 0.1) * std::pow(x, 0.8);
+            panAdd(modal(1100 + 2000 * rnd(), 0.03, { { 1, 0.01, 1 } }, 0.0003), t, rnd(), 0.15 * (1 - x) + 0.05); } } reverbAmt = 0.25; delayFb = 0.05; }
+    void trUdu() { stereoInit(); grid(s16 * 2, 0.4 + 0.3 * ps(), [&](int k, double t) { (void) k; double f = note(rndi(0, 3), 2); std::vector<double> s(at(0.4)); double ph = 0;
+            for (size_t i = 0; i < s.size(); ++i) { double tt = i / sr; ph += 2 * M_PI * f * (1.6 - 0.6 * std::exp(-tt / 0.05)) / sr; s[i] = std::sin(ph) * std::exp(-tt / 0.12); }   // the "bloop": pitch rises as the hole closes
+            fade(s, at(0.002), at(0.03)); panAdd(s, t, 0.5, 1.0); }); reverbAmt = 0.2; delayFb = 0.2; }
+    // --- Sci-Fi
+    void sfComputer() { stereoInit(); grid(s16 / 2, 0.5 + 0.3 * ps(), [&](int k, double t) { (void) k; double f = note(rndi(0, 9), 5); panAdd(toneBurst(f, f, 0.05, 1, 0.03), t, rnd(), 0.5); }); reverbAmt = 0.1; delayFb = 0.2; }
+    void sfScanner() { stereoInit(); for (double t = 0; t < total() - 0.1; t += beat * 2) { auto s = toneBurst(note(0, 5), note(0, 7), std::min(beat * 1.5, total() - t), 0, beat * 2);
+            for (size_t i = 0; i < s.size(); ++i) s[i] *= 0.5 + 0.5 * std::sin(2 * M_PI * 24 * i / sr); panAdd(s, t, 0.3 + 0.4 * std::fmod(t / bar, 1.0), 0.6); } reverbAmt = 0.25; delayFb = 0.35; }
+    void sfWarpEngine() { stereoInit(); double ph[3] = { 0, 0, 0 }; std::vector<double> s(N); SVF f;
+        for (size_t i = 0; i < N; ++i) { double x = (double) i / N, fb = note(0, 2) * (1 + 0.5 * x * ps()); double y = 0; for (int k = 0; k < 3; ++k) y += blepSaw(ph[k], fb * (1 + 0.006 * (k - 1)), sr);
+            s[i] = f.low(y, 300 + 2500 * (0.5 + 0.5 * std::sin(2 * M_PI * i / sr / (bar * 2))), 2.0, sr) * std::min(1.0, x * 8); }
+        panAdd(s, 0, 0.5, 0.5); reverbAmt = 0.2; delayFb = 0.2; }
+    void sfLaserBattle() { stereoInit(); grid(s16, 0.3 + 0.3 * ps(), [&](int k, double t) { (void) k; double f = (1600 + 1400 * rnd()) * om_(); panAdd(toneBurst(f, f / (3 + 3 * rnd()), 0.18, rnd() < 0.5 ? 1 : 0, 0.1), t, rnd(), 0.6); });
+        reverbAmt = 0.2; delayFb = 0.3; }
+    void sfForceField() { stereoInit(); std::vector<double> s(N); double ph = 0; for (size_t i = 0; i < N; ++i) { double t = i / sr; ph += 2 * M_PI * note(0, 2) / sr;
+            double hum = std::sin(ph) + 0.5 * std::sin(2 * ph) + 0.3 * std::sin(3 * ph) + 0.2 * std::sin(5 * ph); s[i] = hum * (0.6 + 0.4 * std::sin(2 * M_PI * t / beat)) + 0.08 * noise() * (rnd() < 0.002); }
+        panAdd(s, 0, 0.5, 0.5); reverbAmt = 0.3; delayFb = 0.1; }
+    void sfTractorBeam() { stereoInit(); std::vector<double> s(N); double ph[4] = {}; for (size_t i = 0; i < N; ++i) { double x = (double) i / N, t = i / sr, y = 0;
+            for (int k = 0; k < 4; ++k) { ph[k] += 2 * M_PI * note(k * 2, 3) * (1 + x * (0.5 + ps())) / sr; y += std::sin(ph[k]) / (k + 1); }
+            s[i] = y * (0.6 + 0.4 * std::sin(2 * M_PI * 8 * t)) * std::min(1.0, x * 6); }
+        panAdd(s, 0, 0.5, 0.6); reverbAmt = 0.3; delayFb = 0.25; }
+    void sfMorse() { stereoInit(); double f = note(0, 5); grid(s16, 0.55, [&](int k, double t) { (void) k; double d = rnd() < 0.35 ? s16 * 2.2 : s16 * 0.7;
+            std::vector<double> s(at(d)); double ph = 0; for (size_t i = 0; i < s.size(); ++i) { ph += 2 * M_PI * f / sr; s[i] = std::sin(ph); } fade(s, at(0.003), at(0.003)); panAdd(s, t, 0.5, 0.5); });
+        reverbAmt = 0.2; delayFb = 0.35; }
+    void sfSatellite() { stereoInit(); for (double t = 0; t < total() - 0.1; t += beat * (ps() > 0.5 ? 1 : 2)) { auto s = toneBurst(note(rndi(0, 4), 6), note(rndi(0, 4), 6), 0.3, 0, 0.12);
+            panAdd(s, t, 0.2 + 0.6 * rnd(), 0.5); } reverbAmt = 0.4; delayFb = 0.45; }
+    void sfGlitchComms() { stereoInit(); grid(s16 / 2, 0.35 + 0.3 * ps(), [&](int k, double t) { (void) k; auto s = toneBurst(note(rndi(0, 6), 4), note(rndi(0, 6), 4), 0.06, 2, 0.04);
+            double q = 6 + 10 * rnd(); for (auto& v : s) v = std::round(v * q) / q; panAdd(s, t, rnd(), 0.5); }); reverbAmt = 0.1; delayFb = 0.3; }
+    void sfHyperspace() { stereoInit(); double T = total(); for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N); SVF f;
+            for (size_t i = 0; i < N; ++i) { double x = (double) i / N; s[i] = f.band(noise(), 200 * std::pow(14.0, x), 2.5 + ch * 0.5, sr) * std::pow(x, 1.5) * std::min(1.0, (1 - x) * 40); } (ch ? R : L) = s; }
+        (void) T; stereoDone = true; reverbAmt = 0.25; delayFb = 0.15; }
+    void sfAlarm() { stereoInit(); std::vector<double> s(N); double ph = 0; for (size_t i = 0; i < N; ++i) { double t = i / sr, f = (std::fmod(t, beat) < beat / 2 ? note(4, 4) : note(0, 4));
+            ph += 2 * M_PI * f / sr; s[i] = std::tanh(2 * std::sin(ph)) * 0.6; } fade(s, at(0.01), at(0.05)); panAdd(s, 0, 0.5, 0.5); reverbAmt = 0.25; delayFb = 0.2; }
+    // --- Zaps
+    void zpFM() { double f = note(rndi(9, 12), 6); std::vector<double> s(at(0.18)); double pc = 0, pm = 0;
+        for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, fr = 80 + (f - 80) * std::exp(-t / 0.03); pc += 2 * M_PI * fr / sr; pm += 2 * M_PI * fr * 1.41 / sr; s[i] = std::sin(pc + 3 * std::exp(-t / 0.04) * std::sin(pm)) * std::exp(-t / 0.06); }
+        fade(s, at(0.0005), at(0.01)); add(mono, 0, s); delayFb = 0.35 + 0.3 * ps(); reverbAmt = 0.15; }
+    void zpNoise() { add(mono, 0, noiseBurst(0.2, 2600, 4, 0.06, 150)); delayFb = 0.35 + 0.3 * ps(); reverbAmt = 0.15; }
+    void zpLaserStack() { for (int k = 0; k < 3; ++k) add(mono, 0, zap(note(rndi(8, 12), 6) * (1 + 0.3 * k), note(0, 2) * (1 + k), 0.08 + 0.04 * k, 0.2, 2.0), 0.5); delayFb = 0.3 + 0.3 * ps(); reverbAmt = 0.15; }
+    void zpPingPong() { stereoInit(); for (int k = 0; k < 4; ++k) panAdd(zap(note(rndi(9, 12), 6), note(0, 3), 0.06, 0.2, 2.0), k * s16 * 1.5, k % 2 ? 0.9 : 0.1, std::pow(0.65, k)); delayFb = 0.2; reverbAmt = 0.15; }
+    void zpEchoRise() { stereoInit(); int n = (int) (total() / s16); for (int k = 0; k < n; ++k) { double x = (double) k / n; panAdd(zap(note(rndi(9, 12), 6) * (1 + x), note(0, 3), 0.05, 0.2, 2.0), k * s16, k % 2 ? 0.7 : 0.3, 0.1 + 0.9 * x * x); }
+        delayFb = 0.2; reverbAmt = 0.15; }
+    void zpReverse() { auto z = zap(note(rndi(9, 12), 6), note(0, 2), 0.12, 0.3, 2.0); std::reverse(z.begin(), z.end()); fade(z, at(0.002), at(0.002)); add(mono, at(std::max(0.0, beat - z.size() / sr)), z); delayFb = 0.3 + 0.2 * ps(); reverbAmt = 0.25; }
+    void zpBit() { auto z = zap(note(rndi(9, 12), 6), note(0, 2), 0.1, 0.2, 3.0); double q = 5 + 6 * (1 - ps()); for (auto& v : z) v = std::round(v * q) / q; fade(z, 0, at(0.005)); add(mono, 0, z); delayFb = 0.35 + 0.2 * ps(); reverbAmt = 0.1; }
+    void zpSub() { add(mono, 0, zap(note(0, 3) * 2, note(0, 1), 0.25, 0.15, 1.5)); delayFb = 0.2; reverbAmt = 0.1; }
+    void zpChirp() { auto z = toneBurst(note(0, 3), note(0, 7), 0.09, 0, 0.05); for (auto& v : z) v = std::tanh(2 * v); add(mono, 0, z); delayFb = 0.35 + 0.3 * ps(); reverbAmt = 0.15; }
+    void zpBurst() { for (int k = 0; k < 3; ++k) add(mono, at(k * s16 * 2 / 3), zap(note(rndi(9, 12), 6) * (1 + 0.2 * k), note(0, 3), 0.05, 0.2, 2.0), 1.0 - 0.2 * k); delayFb = 0.3 + 0.2 * ps(); reverbAmt = 0.15; }
+    void zpMetal() { auto z = zap(note(rndi(9, 12), 6), note(0, 2), 0.14, 0.2, 2.0); double ph = 0, fr = note(0, 5) * 1.41; for (auto& v : z) { ph += 2 * M_PI * fr / sr; v *= std::sin(ph); } fade(z, at(0.0005), at(0.01));
+        add(mono, 0, z); delayFb = 0.35 + 0.2 * ps(); reverbAmt = 0.2; }
+    // --- Machines
+    void mcFactory() { stereoInit(); grid(s16, 0.45, [&](int k, double t) { if (k % 4 == 0) panAdd(modal(note(0, 3) * 1.7, 0.4, { { 1, 0.3, 1 }, { 2.4, 0.2, 0.7 }, { 3.9, 0.1, 0.5 } }, 0.001), t, 0.35, 0.8);
+            else panAdd(noiseBurst(0.08, 7000, 1, 0.02), t, 0.65, 0.4); }); reverbAmt = 0.25; delayFb = 0.15; }
+    void mcServo() { stereoInit(); for (double t = 0; t < total() - 0.1; t += beat) { bool up = (int) (t / beat) % 2 == 0; auto s = toneBurst(up ? 300 * om_() : 900 * om_(), up ? 900 * om_() : 300 * om_(), std::min(beat * 0.6, total() - t), 2, 1.0);
+            SVF f; for (auto& v : s) v = f.band(v, 1200, 2, sr); panAdd(s, t, 0.5, 0.6); } reverbAmt = 0.15; delayFb = 0.1; }
+    void mcDrill() { stereoInit(); std::vector<double> s(N); SVF f; for (size_t i = 0; i < N; ++i) { double t = i / sr, x = (double) i / N, am = 0.5 + 0.5 * std::sin(2 * M_PI * (40 + 30 * x) * t);
+            s[i] = f.band(noise(), 1100 + 700 * x, 3, sr) * am * (std::fmod(t, bar) < bar * 0.6 ? 1.0 : 0.0); } fade(s, at(0.01), at(0.05)); panAdd(s, 0, 0.5, 0.5); reverbAmt = 0.15; delayFb = 0.1; }
+    void mcSteam() { stereoInit(); for (double t = 0; t < total() - 0.1; t += beat * (ps() > 0.5 ? 1 : 2)) panAdd(noiseBurst(std::min(0.6, total() - t), 2000, 1.4, 0.25, 1000), t, 0.3 + 0.4 * rnd(), 0.7); reverbAmt = 0.25; delayFb = 0.15; }
+    void mcConveyor() { stereoInit(); grid(s16, 0.7, [&](int k, double t) { panAdd(modal(note(0, 4) * (k % 2 ? 1.5 : 1.0), 0.12, { { 1, 0.05, 1 }, { 2.9, 0.03, 0.6 } }, 0.0008), t, k % 2 ? 0.6 : 0.4, k % 4 == 0 ? 0.8 : 0.4); });
+        std::vector<double> hum(N); double ph = 0; for (size_t i = 0; i < N; ++i) { ph += 2 * M_PI * note(0, 2) / sr; hum[i] = 0.15 * std::sin(ph); } panAdd(hum, 0, 0.5, 1.0); reverbAmt = 0.2; delayFb = 0.1; }
+    void mcEngineIdle() { stereoInit(); std::vector<double> s(N); double ph = 0; SVF f; for (size_t i = 0; i < N; ++i) { double fr = note(0, 1) * (1 + 0.04 * std::sin(2 * M_PI * 0.7 * i / sr) + 0.02 * noise());
+            ph += fr / sr; double pulse = ph - std::floor(ph) < 0.15 ? 1.0 : 0.0; ph -= std::floor(ph); s[i] = f.low(pulse, 600, 1.5, sr); } panAdd(s, 0, 0.5, 0.7); reverbAmt = 0.1; delayFb = 0.05; }
+    void mcTurbine() { stereoInit(); std::vector<double> s(N); double ph = 0; for (size_t i = 0; i < N; ++i) { double x = (double) i / N; ph += 2 * M_PI * (200 + 3000 * x * x) * om_() / sr;
+            s[i] = (std::sin(ph) * 0.5 + 0.2 * noise() * x) * std::pow(x, 1.3); } fade(s, at(0.01), at(0.02)); panAdd(s, 0, 0.5, 0.7); reverbAmt = 0.15; delayFb = 0.1; }
+    void mcTrain() { stereoInit(); for (double t = 0; t < total() - 0.1; t += beat / 2) panAdd(modal(note(0, 3) * 2, 0.15, { { 1, 0.05, 1 }, { 2.3, 0.03, 0.5 } }, 0.001), t + ((int) (t / (beat / 2)) % 2 ? s16 * 0.5 : 0), 0.5, 0.6);
+        std::vector<double> s(N); SVF f; for (size_t i = 0; i < N; ++i) { double x = (double) i / N; s[i] = f.band(noise(), 700 * std::pow(0.5, x), 1.5, sr) * std::exp(-std::pow((x - 0.5) / 0.25, 2)); }
+        for (size_t i = 0; i < N; ++i) { double x = (double) i / N; L[i] += s[i] * (1 - x); R[i] += s[i] * x; } reverbAmt = 0.2; delayFb = 0.1; }
+    void mcTypewriter() { stereoInit(); grid(s16 / 2, 0.55 + 0.3 * ps(), [&](int k, double t) { (void) k; panAdd(noiseBurst(0.04, 2100, 2.5, 0.008), t, 0.3 + 0.4 * rnd(), 0.6); });
+        for (double t = bar - s16; t < total(); t += bar) panAdd(modal(note(0, 6), 0.6, { { 1, 0.5, 1 }, { 2.76, 0.2, 0.3 } }, 0.0005), t, 0.7, 0.5); reverbAmt = 0.2; delayFb = 0.15; }
+    void mcHydraulic() { stereoInit(); for (double t = 0; t < total() - 0.1; t += bar) { panAdd(noiseBurst(std::min(0.5, total() - t), 900, 1.0, 0.3, 300), t, 0.5, 0.6);
+            if (t + beat < total()) panAdd(drumHit(50 * om_(), std::min(0.6, total() - t - beat * 0.75), 1.5, 0.1, 0), t + beat * 0.75, 0.5, 1.0); } reverbAmt = 0.3; delayFb = 0.05; }
+    void mcHum() { stereoInit(); std::vector<double> s(N); double ph = 0; for (size_t i = 0; i < N; ++i) { ph += 2 * M_PI * note(0, 2) / sr; s[i] = 0.5 * std::tanh(3 * std::sin(ph)) + 0.4 * noise() * (rnd() < 0.003 * (1 + 3 * ps())); }
+        panAdd(s, 0, 0.5, 0.5); reverbAmt = 0.15; delayFb = 0.1; }
+    void mcJetFlyby() { stereoInit(); std::vector<double> s(N); SVF f; for (size_t i = 0; i < N; ++i) { double x = (double) i / N, c = 2200 * om_() * std::pow(0.15, x); s[i] = f.band(noise(), std::min(c, sr * 0.45), 1.2, sr) * std::exp(-std::pow((x - 0.45) / 0.22, 2)); }
+        for (size_t i = 0; i < N; ++i) { double x = (double) i / N; L[i] += s[i] * std::cos(x * M_PI / 2); R[i] += s[i] * std::sin(x * M_PI / 2); } reverbAmt = 0.2; delayFb = 0.1; }
 
     void lowpassAll(double fc) { Biquad b = Biquad::lp(fc, sr); for (auto& v : mono) v = b(v); }
     void smoothGate() { Biquad b = Biquad::lp(8000, sr); for (auto& v : mono) v = b(v); }
