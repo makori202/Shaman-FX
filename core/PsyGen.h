@@ -7,6 +7,7 @@
 #include <cmath>
 #include <algorithm>
 #include <functional>
+#include <array>
 #include "acid/EventRender.h"
 #include "Samples.h"            // Yaniv's field recordings (v2.2)   // SHAMAN ACID core (copy) for the Acid Squiggle family
 
@@ -46,10 +47,13 @@ enum Family { Bubbles, Lasers, AlienTalk, AcidSquiggle, PhaserDrone, Glitch, UFO
               GoaSyncSweep, DistortedSquelch, SHCrawler, VowelTalker, PsyGrowlFX, DelayThrow, RingCrystals, ReverseTonalHit,   // Psy Classics
               // --- v2.2 field recordings (append only)
               FldWolfHowl, FldWolfPack, FldRaven, FldLoonSpirit, FldLoonLake, FldMonkeyLaughs, FldMonkeyTroop, FldInsectGrains, FldLaughStutter, FldBuried, FldOkiku, FldParanormal, FldCreepy, FldDoorKnocks, FldRavenNight, FldRotorSync, FldMotoDoppler, FldHeliRise, FldDarkImpact, FldWoodCrack, FldMetalHit, FldSwooshRise, FldSlowSwooshRise, FldBoingPerc, FldPagePerc, FldIceSteps, FldAmbience,
+              // --- v2.3 live instruments (append only)
+              InstSitar, InstTanpura, InstOud, InstKalimba, InstMarimba, InstHandpan, InstSteelDrum, InstGong, InstSingingBowl, InstTabla, InstDarbuka, InstFrameDrum, InstDidgeridoo, InstBansuri, InstJawHarp,
               NumFamilies };
-constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah, FirstV20 = OvertoneRiser, FirstV22 = FldWolfHowl;
-enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, CatZaps, CatClassics, CatHorror, CatMachines, NumCategories };
+constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah, FirstV20 = OvertoneRiser, FirstV22 = FldWolfHowl, FirstV23 = InstSitar;
+enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, CatZaps, CatClassics, CatHorror, CatMachines, CatInstruments, NumCategories };
 inline int categoryOf(int f) {
+    if (f >= FirstV23) return CatInstruments;
     if (f >= FirstV22) switch (f) {
         case FldWolfHowl: return CatAnimals;
         case FldWolfPack: return CatAnimals;
@@ -92,7 +96,7 @@ inline int categoryOf(int f) {
     if (f >= FirstTransition) return CatRisers; return CatEarCandy; }
 inline const char* categoryName(int c) {
     static const char* n[] = { "Ear Candy", "Risers", "Dark", "Jungle", "Tribal", "Sci-Fi", "Arps & Stabs", "Atmos", "Psy Perc",
-                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals", "Impacts", "Downlifters", "Voices", "Zaps", "Psy Classics", "Horror", "Machines" }; return n[c]; }
+                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals", "Impacts", "Downlifters", "Voices", "Zaps", "Psy Classics", "Horror", "Machines", "Live Instruments" }; return n[c]; }
 inline bool isTransition(int f) { int c = categoryOf(f); return c == CatRisers || c == CatImpacts || c == CatDowns; }
 inline bool isRiser(int f) { return categoryOf(f) == CatRisers; }
 inline bool isDark(int f) { return categoryOf(f) == CatDark; }
@@ -111,7 +115,8 @@ inline const char* familyName(int f) {
                                "Choir Aah", "Choir Phrygian", "Dark Ooh", "Dark Cluster", "Tribe Chant", "Monk Om", "Call & Response", "Overtone Drone", "Overtone Melody", "Reverse Ghost",
                                "Overtone Riser", "Gated Choir", "Zap Shot", "Zap Snare", "Zap Roll", "Zap Rhythm",
                                "Goa Sync Sweep", "Distorted Squelch", "S&H Crawler", "Vowel Talker", "Psy Growl FX", "Delay Throw", "Ring Crystals", "Reverse Tonal Hit",
-                               "Wolf Howl Shaman", "Wolf Pack", "Raven Calls", "Loon Spirit", "Loon Lake", "Monkey Laugh Stutter", "Monkey Troop", "Insect Grains", "Jungle Laugh Stutter", "Buried Secrets", "Okiku Well", "Paranormal", "Creepy Depths", "Door Knocks", "Raven Night", "Rotor Sync", "Moto Doppler", "Heli Rise", "Dark Impact Field", "Wood Crack Hit", "Metal Sheath Hit", "Swoosh Rise", "Slow Swoosh Rise", "Boing Perc", "Page Flip Perc", "Ice Steps Groove", "Field Ambience" };
+                               "Wolf Howl Shaman", "Wolf Pack", "Raven Calls", "Loon Spirit", "Loon Lake", "Monkey Laugh Stutter", "Monkey Troop", "Insect Grains", "Jungle Laugh Stutter", "Buried Secrets", "Okiku Well", "Paranormal", "Creepy Depths", "Door Knocks", "Raven Night", "Rotor Sync", "Moto Doppler", "Heli Rise", "Dark Impact Field", "Wood Crack Hit", "Metal Sheath Hit", "Swoosh Rise", "Slow Swoosh Rise", "Boing Perc", "Page Flip Perc", "Ice Steps Groove", "Field Ambience",
+                               "Sitar", "Tanpura Drone", "Oud", "Kalimba", "Marimba", "Handpan", "Steel Drum", "Gong", "Singing Bowl", "Tabla", "Darbuka", "Frame Drum", "Didgeridoo", "Bansuri Flute", "Jaw Harp" };
     return n[f];
 }
 enum Scale { Minor, Phrygian, PhrygianDominant, HarmonicMinor, Dorian, Locrian, HungarianMinor, MinorPentatonic, NumScales };
@@ -351,6 +356,21 @@ public:
             case FldPagePerc: fldPagePerc(); break;
             case FldIceSteps: fldIceSteps(); break;
             case FldAmbience: fldAmbience(); break;
+            case InstSitar: instSitar(); break;
+            case InstTanpura: instTanpura(); break;
+            case InstOud: instOud(); break;
+            case InstKalimba: instKalimba(); break;
+            case InstMarimba: instMarimba(); break;
+            case InstHandpan: instHandpan(); break;
+            case InstSteelDrum: instSteelDrum(); break;
+            case InstGong: instGong(); break;
+            case InstSingingBowl: instSingingBowl(); break;
+            case InstTabla: instTabla(); break;
+            case InstDarbuka: instDarbuka(); break;
+            case InstFrameDrum: instFrameDrum(); break;
+            case InstDidgeridoo: instDidgeridoo(); break;
+            case InstBansuri: instBansuri(); break;
+            case InstJawHarp: instJawHarp(); break;
             default: break;
         }
         if (!stereoDone) { L = mono; R = mono; }
@@ -2166,6 +2186,147 @@ private:
     void fldAmbience() { bed(SmpAmbience, om_(), 500, 12000); reverbAmt = 0.3; delayFb = 0.1;
         if (ps() > 0.5) { auto s = smp(SmpAmbience, 2.0 * om_(), rnd() * 6, 3); for (auto& v : s) v *= 0.25; panAdd(s, startIn(s.size() / sr), rnd(), 1.0); } }
 
+
+    // ================= v2.3 LIVE INSTRUMENTS (physical models: Karplus-Strong strings, modal bars / metal / membranes, lip & jet models) =================
+    // plucked string: fractional delay loop, loss filter, pluck-position comb, optional jawari bridge buzz (delay shortened by displacement),
+    // optional glide (meend) from f to fTo
+    std::vector<double> pluck(double f, double dur, double t60, double bright, double pos, double buzz, double fTo = 0, double glideAt = 0.3) {
+        size_t n = at(dur); std::vector<double> out(n, 0.0); const size_t M = (size_t) (sr / 20) + 8; std::vector<double> dl(M, 0.0); size_t w = 0;
+        const double lpA = 0.55 + 0.4 * bright, lpDelay = (1 - lpA) / lpA;   // one-pole loss filter delay, compensated below
+        double D0 = sr / f - lpDelay, g = std::pow(10.0, -3.0 / (f * t60)), lpS = 0, prev = 0;
+        size_t E = (size_t) D0; std::vector<double> ex(E + 1); SVF ef; for (size_t i = 0; i <= E; ++i) ex[i] = ef.low(noise(), 800 + 9000 * bright, 0.7, sr);
+        size_t P = std::max<size_t>(1, (size_t) (pos * D0)); for (size_t i = E; i >= P && i <= E; --i) ex[i] -= ex[i - P];   // pluck position
+        double pk = 1e-9; for (auto v : ex) pk = std::max(pk, std::fabs(v)); for (auto& v : ex) v /= pk;
+        for (size_t i = 0; i < n; ++i) { double t = i / sr, D = D0;
+            if (fTo > 0 && t > glideAt * dur) D = sr / (f + (fTo - f) * std::min(1.0, (t - glideAt * dur) / (0.18 * dur))) - lpDelay;
+            D -= buzz * std::max(0.0, prev) * D0 * 0.06;                                   // jawari: louder displacement = shorter string = buzz
+            double rp = (double) w - std::max(2.0, D); while (rp < 0) rp += (double) M; size_t a = (size_t) rp % M; double fr = rp - std::floor(rp);
+            double y = dl[a] * (1 - fr) + dl[(a + 1) % M] * fr;
+            lpS += lpA * (y - lpS);                                       // loss filter (brightness)
+            double in = i <= E ? ex[i] : 0.0, v = in + g * lpS; dl[w] = v; w = (w + 1) % M; prev = y; out[i] = y; }
+        fade(out, at(0.0005), at(std::min(0.05, dur * 0.2))); return out; }
+    // modal synthesis: struck resonators (ratio, decay (s), gain), mallet = half-sine of width 'hard' seconds; detune pairs give beating
+    std::vector<double> modal(double f, double dur, const std::vector<std::array<double, 3>>& modes, double hard, double beat = 0, double glide = 0) {
+        size_t n = at(dur); std::vector<double> out(n, 0.0); size_t mw = std::max<size_t>(2, at(hard));
+        for (auto& m : modes) for (int pair = 0; pair < (beat > 0 ? 2 : 1); ++pair) {
+            double fm = f * m[0] * (pair ? 1 + beat / (f * m[0]) : 1.0); if (fm > sr * 0.45) continue;
+            double r = std::exp(-6.9 / (m[1] * sr)), y1 = 0, y2 = 0, ph = 0;
+            for (size_t i = 0; i < n; ++i) { double t = i / sr, ff = fm * (1 + glide * (1 - std::exp(-t / 0.6)));
+                double c = 2 * r * std::cos(2 * M_PI * ff / sr), x = i < mw ? std::sin(M_PI * i / mw) : 0.0;
+                double y = c * y1 - r * r * y2 + x * (1 - r) * 8; y2 = y1; y1 = y; out[i] += y * m[2] * (beat > 0 ? 0.5 : 1.0); (void) ph; } }
+        double pk = 1e-9; for (auto v : out) pk = std::max(pk, std::fabs(v)); for (auto& v : out) v /= pk;
+        fade(out, 0, at(std::min(0.05, dur * 0.2))); return out; }
+    // a phrase of scale degrees on a rhythm grid: returns (time, degree, length) events; dens 0..1
+    struct NoteEv { double t; int deg; double len; };
+    std::vector<NoteEv> phrase(double step, double dens, int lo, int hi, bool stepwise) {
+        std::vector<NoteEv> ev; int deg = rndi(lo, hi); std::vector<int> pat(16); for (int k = 0; k < 16; ++k) pat[(size_t) k] = k == 0 || rnd() < dens;
+        std::vector<int> dg(16); for (int k = 0; k < 16; ++k) { deg = stepwise ? std::clamp(deg + rndi(-2, 2), lo, hi) : rndi(lo, hi); dg[(size_t) k] = deg; }
+        int steps = (int) std::round(total() / step);
+        for (int k = 0; k < steps; ++k) { if (!pat[(size_t) (k % 16)]) continue; int nx = k + 1; while (nx < steps && !pat[(size_t) (nx % 16)]) ++nx;
+            ev.push_back({ k * step, dg[(size_t) (k % 16)], (nx - k) * step }); }
+        return ev; }
+
+    void instSitar() { stereoInit(); auto ev = phrase(ps() > 0.6 ? s16 : s16 * 2, 0.45 + 0.3 * ps(), 0, 9, true);
+        std::vector<double> sym[4]; double sf[4]; for (int k = 0; k < 4; ++k) sf[k] = note(k == 0 ? 0 : k == 1 ? 4 : k == 2 ? 2 : 7, 4);
+        std::vector<double> mix(N, 0.0);
+        for (auto& e : ev) { double f = note(e.deg, 4), d = std::min(total() - e.t, std::max(0.4, e.len * 1.8)); bool meend = rnd() < 0.25 + 0.3 * ps();
+            auto s = pluck(f, d, 2.2, 0.62, 0.13, 0.9, meend ? note(e.deg + 1, 4) : 0, 0.25); add(mix, at(e.t), s); }
+        std::vector<double> symOut(N, 0.0);                                            // sympathetic strings ring along with the melody
+        for (int k = 0; k < 4; ++k) { double D = sr / sf[k], g = std::pow(10.0, -3.0 / (sf[k] * 3.0)); std::vector<double> dl((size_t) D + 2, 0.0); size_t w = 0; double lp = 0;
+            for (size_t i = 0; i < N; ++i) { size_t a = (w + 1) % dl.size(); double y = dl[a]; lp += 0.6 * (y - lp); dl[w] = 0.002 * mix[i] + g * lp; w = a; symOut[i] += y; } }
+        double pk = 1e-9; for (auto v : symOut) pk = std::max(pk, std::fabs(v)); for (auto& v : symOut) v *= 0.25 / pk;
+        for (size_t i = 0; i < N; ++i) { L[i] += mix[i] + symOut[i] * 0.6; R[i] += mix[i] * 0.85 + symOut[i]; }
+        reverbAmt = 0.25; delayFb = 0.2; }
+    void instTanpura() { stereoInit(); int strings[4] = { 4, 7, 7, 0 }; int octs[4] = { 2, 3, 3, 2 }; int i = 0;   // Pa Sa Sa Sa(low)
+        for (double t = 0; t < total() - 0.05; t += beat, ++i) { int k = i % 4; auto s = pluck(note(strings[k] == 4 ? 4 : 0, octs[k]) * (strings[k] == 7 ? 2 : 1), std::min(total() - t, 5.0), 6.0, 0.6, 0.2, 1.6);
+            panAdd(s, t, 0.3 + 0.13 * k, 0.6); }
+        reverbAmt = 0.3; delayFb = 0.05; }
+    void instOud() { stereoInit(); auto ev = phrase(s16, 0.5 + 0.35 * ps(), 0, 8, true);
+        for (auto& e : ev) { double f = note(e.deg, 3), d = std::min(total() - e.t, std::max(0.25, e.len * 1.3));
+            for (int c = 0; c < 2; ++c) { auto s = pluck(f * (c ? 1.0012 : 1.0), d, 1.2, 0.55, 0.18, 0.0, rnd() < 0.15 * ps() ? note(e.deg - 1, 3) : 0, 0.5); panAdd(s, e.t + c * 0.003, c ? 0.62 : 0.38, 0.6); } }
+        reverbAmt = 0.2; delayFb = 0.2; }
+    void instKalimba() { stereoInit(); auto ev = phrase(ps() > 0.6 ? s16 : s16 * 2, 0.5, 0, 9, false);
+        for (auto& e : ev) { auto s = modal(note(e.deg, 4), std::min(total() - e.t, 2.5), { { 1, 1.8, 1 }, { 6.27, 0.25, 0.25 }, { 17.55, 0.06, 0.08 } }, 0.0015);
+            panAdd(s, e.t, 0.3 + 0.4 * rnd(), 0.6); }
+        reverbAmt = 0.25; delayFb = 0.3; }
+    void instMarimba() { stereoInit(); auto ev = phrase(s16, 0.55 + 0.3 * ps(), 0, 10, true);
+        for (auto& e : ev) { auto s = modal(note(e.deg, 3), std::min(total() - e.t, 1.4), { { 1, 0.9, 1 }, { 3.93, 0.25, 0.35 }, { 10.7, 0.06, 0.1 } }, 0.003);
+            panAdd(s, e.t, 0.25 + 0.5 * (e.deg % 7) / 6.0, 0.6); }
+        reverbAmt = 0.2; delayFb = 0.2; }
+    void instHandpan() { stereoInit(); auto ev = phrase(s16 * 2, 0.45 + 0.3 * ps(), 0, 8, false);
+        for (auto& e : ev) { bool ding = e.deg == 0 && rnd() < 0.5; double f = note(e.deg, ding ? 2 : 3);
+            auto s = modal(f, std::min(total() - e.t, 4.0), { { 1, 3.2, 1 }, { 2.0, 2.2, 0.45 }, { 3.0, 1.2, 0.3 }, { 4.98, 0.4, 0.08 } }, 0.006, 0.6);
+            panAdd(s, e.t, 0.3 + 0.4 * rnd(), 0.6); }
+        reverbAmt = 0.3; delayFb = 0.25; }
+    void instSteelDrum() { stereoInit(); auto ev = phrase(s16, 0.5 + 0.3 * ps(), 2, 10, true);
+        for (auto& e : ev) { auto s = modal(note(e.deg, 4), std::min(total() - e.t, 1.6), { { 1, 1.1, 1 }, { 2.0, 0.9, 0.7 }, { 3.0, 0.5, 0.35 }, { 4.2, 0.2, 0.12 } }, 0.002, 0.8);
+            panAdd(s, e.t, 0.35 + 0.3 * rnd(), 0.6); }
+        reverbAmt = 0.2; delayFb = 0.25; }
+    void instGong() { stereoInit(); int hits = std::max(1, p.lengthBars / 2); std::vector<std::array<double, 3>> m;
+        for (int k = 0; k < 18; ++k) { double r = 1.0 + 0.47 * k * (1 + 0.08 * rnd()); m.push_back({ r, 1.5 + 5.0 * rnd() / (1 + 0.1 * k), std::exp(-std::pow((r - 4.5) / 3.5, 2)) * (0.6 + 0.4 * rnd()) }); }   // shimmer peaks around mode 4-5
+        for (int h = 0; h < hits; ++h) { auto s = modal(note(0, 2), std::min(total() - h * bar * 2, 8.0), m, 0.0025, 0.9, (rnd() < 0.5 ? 1 : -1) * 0.03 * (0.5 + ps()));
+            panAdd(s, h * bar * 2, 0.5, 0.8); }
+        reverbAmt = 0.35; delayFb = 0.05; }
+    void instSingingBowl() { stereoInit(); bool rubbed = rnd() < 0.5; double f = note(rndi(0, 4), 3);
+        std::vector<std::array<double, 3>> m = { { 1, 9, 1 }, { 2.76, 6, 0.5 }, { 5.18, 3, 0.25 }, { 8.47, 1.5, 0.12 } };
+        if (!rubbed) { for (double t = 0; t < total() - 0.1; t += bar * 2) panAdd(modal(f, std::min(total() - t, 9.0), m, 0.004, 1.2), t, 0.5, 0.8); }
+        else { std::vector<double> s(N, 0.0); for (auto& mm : m) for (int pr = 0; pr < 2; ++pr) { double fm = f * mm[0] + pr * 1.3, ph = rnd() * 6;
+                for (size_t i = 0; i < N; ++i) { double x = (double) i / N; ph += 2 * M_PI * fm / sr; s[i] += std::sin(ph) * mm[2] * std::min(1.0, x * 3) * (0.8 + 0.2 * std::sin(2 * M_PI * 0.4 * i / sr)); } }
+            fade(s, at(0.3), at(0.5)); panAdd(s, 0, 0.5, 0.5); }
+        reverbAmt = 0.35; delayFb = 0.05; }
+    // membranes: circular-membrane mode ratios (Bessel) + a slap noise
+    std::vector<double> drumHit(double f, double dur, double tension, double slap, double bend) {
+        auto s = modal(f, dur, { { 1, 0.35 * tension, 1 }, { 1.59, 0.18, 0.5 }, { 2.14, 0.12, 0.35 }, { 2.30, 0.1, 0.3 }, { 2.65, 0.08, 0.2 }, { 2.92, 0.06, 0.15 } }, 0.003, 0, bend);
+        SVF bp; for (size_t i = 0; i < s.size(); ++i) { double t = i / sr; s[i] += slap * bp.band(noise(), 2500, 1.2, sr) * std::exp(-t / 0.012); } return s; }
+    void instTabla() { stereoInit(); // theka (teental) compressed to 16 steps: Dha Dhin Dhin Dha | Dha Dhin Dhin Dha | Dha Tin Tin Na | Na Dhin Dhin Dha
+        static const int bol[16] = { 3, 2, 2, 3, 3, 2, 2, 3, 3, 1, 1, 0, 0, 2, 2, 3 };   // 0 Na, 1 Tin, 2 Dhin, 3 Dha
+        double sa = note(0, 4);
+        for (int k = 0; k < (int) (total() / s16); ++k) { if (ps() < 0.35 && k % 2 == 1 && bol[k % 16] != 3) continue; int b = bol[k % 16]; double t = k * s16;
+            std::vector<double> dayan = modal(sa, 0.6, { { 1, b == 0 ? 0.12 : 0.45, 1 }, { 2, 0.3, 0.55 }, { 3, 0.2, 0.35 }, { 4, 0.12, 0.2 }, { 5, 0.08, 0.12 } }, b == 0 ? 0.0008 : 0.002);
+            panAdd(dayan, t, 0.6, b == 0 ? 0.55 : 0.45);
+            if (b == 2 || b == 3) { auto ge = drumHit(70 * om_(), 0.5, 1.5, 0.05, 0.5 + 0.3 * ps()); panAdd(ge, t, 0.4, 0.7); } }
+        reverbAmt = 0.12; delayFb = 0.12; }
+    void instDarbuka() { stereoInit(); static const int mq[16] = { 2, 0, 1, 0, 0, 1, 0, 2, 0, 0, 1, 0, 2, 0, 1, 0 };   // maqsum: 2 doum, 1 tek, 0 rest
+        for (int k = 0; k < (int) (total() / s16); ++k) { int h = mq[k % 16]; if (h == 0) { if (rnd() < 0.25 + 0.35 * ps()) h = 3; else continue; } double t = k * s16;
+            if (h == 2) panAdd(drumHit(110 * om_(), 0.5, 1.2, 0.15, 0), t, 0.5, 0.9);
+            else { std::vector<double> s(at(0.12)); SVF a, b2; for (size_t i = 0; i < s.size(); ++i) { double tt = i / sr, n = noise(); s[i] = (0.7 * a.band(n, 2600, 3, sr) + 0.8 * b2.band(n, 1150, 4, sr)) * std::exp(-tt / (h == 1 ? 0.035 : 0.02)); }
+                fade(s, 0, at(0.01)); panAdd(s, t, h == 1 ? 0.62 : 0.45, h == 1 ? 0.8 : 0.45); } }
+        reverbAmt = 0.15; delayFb = 0.12; }
+    void instFrameDrum() { stereoInit(); for (int k = 0; k < (int) (total() / s16); ++k) { bool on = k % 4 == 0 || (k % 16 == 6) || (k % 16 == 10) || rnd() < 0.12 + 0.2 * ps(); if (!on) continue;
+            bool low = k % 8 == 0; panAdd(drumHit((low ? 75 : 140) * om_(), low ? 0.9 : 0.35, low ? 2.0 : 0.8, low ? 0.08 : 0.3, 0), k * s16, 0.5 + (low ? 0 : 0.15), low ? 1.0 : 0.6); }
+        reverbAmt = 0.2; delayFb = 0.1; }
+    void instDidgeridoo() { stereoInit(); double f = note(0, 1) * 1.0, T = total(); std::vector<double> s(N, 0.0); Reso tube[3], mouth[2]; double ph = 0, pv = 0;
+        tube[0].set(f, 6, sr); tube[1].set(f * 2.55, 10, sr); tube[2].set(f * 4.2, 14, sr);
+        std::vector<int> pat(16); for (auto& q : pat) q = rndi(0, 3);
+        for (size_t i = 0; i < N; ++i) { double t = i / sr; int k = (int) (t / s16) % 16; double sx = std::fmod(t, s16) / s16;
+            double ff = f * (1 + 0.004 * std::sin(2 * M_PI * 0.3 * t)); ph += ff / sr; if (ph >= 1) ph -= 1;
+            double gl = ph < 0.35 ? std::sin(M_PI * ph / 0.35) : 0.0, d = (gl - pv) * sr / (4 * ff); pv = gl;               // lip buzz, short open phase
+            if (i % 32 == 0) { int a = pat[(size_t) k], b = pat[(size_t) ((k + 1) % 16)]; double w = std::pow(sx, 2.0);
+                static const double F1[4] = { 400, 650, 900, 500 }, F2[4] = { 900, 1500, 2200, 1150 };
+                mouth[0].set(F1[a] * (1 - w) + F1[b] * w, 90, sr); mouth[1].set(F2[a] * (1 - w) + F2[b] * w, 140, sr); }
+            double x = d + 0.05 * noise(), y = tube[0](x) * 1.0 + tube[1](x) * 0.6 + tube[2](x) * 0.3 + 0.2 * x;
+            s[i] = std::tanh(1.5 * (0.6 * y + 0.8 * mouth[0](y) + 0.6 * mouth[1](y))) * std::min(1.0, t / 0.05) * std::min(1.0, (T - t) / 0.1); }
+        if (ps() > 0.45) for (double t = beat * 3; t < T - 0.3; t += bar) { std::vector<double> o(at(0.25)); double q = 0;   // overblown "toot"
+            for (size_t i = 0; i < o.size(); ++i) { q += 2 * M_PI * f * 2.55 / sr; o[i] = std::sin(q) * std::sin(M_PI * i / o.size()) * 0.5; } add(s, at(t), o); }
+        panAdd(s, 0, 0.5, 1.0); reverbAmt = 0.15; delayFb = 0.15; }
+    void instBansuri() { stereoInit(); auto ev = phrase(ps() > 0.6 ? beat / 2 : beat, 0.55, 2, 9, true); std::vector<double> s(N, 0.0);
+        double f = note(ev.empty() ? 0 : ev[0].deg, 5), ph[6] = { 0 }; size_t e = 0; SVF br;
+        for (size_t i = 0; i < N; ++i) { double t = i / sr; while (e + 1 < ev.size() && t >= ev[e + 1].t) ++e;
+            double target = note(ev.empty() ? 0 : ev[e].deg, 5), since = ev.empty() ? t : t - ev[e].t; f += (target - f) * (since < 0.06 ? 0.004 : 0.0015);   // meend-like glide
+            double vib = 1 + 0.008 * std::min(1.0, since / 0.4) * std::sin(2 * M_PI * 5.2 * t), x = 0; static const double amp[6] = { 1, 0.35, 0.18, 0.08, 0.04, 0.02 };
+            for (int h = 0; h < 6; ++h) { ph[h] += 2 * M_PI * f * vib * (h + 1) / sr; x += amp[h] * std::sin(ph[h]); }
+            double breath = br.band(noise(), std::min(sr * 0.4, f * 2), 1.5, sr) * (0.25 + 0.6 * std::exp(-since / 0.05));
+            double env = std::min(1.0, t / 0.08) * std::min(1.0, (total() - t) / 0.15) * (0.8 + 0.2 * std::exp(-since / 0.1));
+            s[i] = (x * 0.6 + breath) * env; }
+        panAdd(s, 0, 0.5, 1.0); reverbAmt = 0.3; delayFb = 0.3; }
+    void instJawHarp() { stereoInit(); double f = note(0, 2) * 1.0; std::vector<double> s(N, 0.0); double ph = 0; Reso mouth; std::vector<double> ff(16); for (auto& v : ff) v = 500 + 1500 * rnd();
+        for (size_t i = 0; i < N; ++i) { double t = i / sr; int k = (int) (t / s16) % 16; double sx = std::fmod(t, s16);
+            ph += f / sr; if (ph >= 1) ph -= 1; double src = ph < 0.08 ? 1.0 : -0.087;                                          // narrow, buzzy reed pulse
+            if (i % 32 == 0) mouth.set(ff[(size_t) k] + (ff[(size_t) ((k + 1) % 16)] - ff[(size_t) k]) * std::pow(sx / s16, 2), 40, sr);
+            double env = (k % 2 == 0 || ps() > 0.5 ? 1.0 : 0.6) * std::exp(-sx / (0.12 + 0.2 * ps()));                           // re-plucked every 1/16
+            s[i] = (0.8 * mouth(src) + 0.15 * src) * env; }
+        fade(s, at(0.003), at(0.05)); panAdd(s, 0, 0.5, 1.0); reverbAmt = 0.15; delayFb = 0.25; }
+
     void lowpassAll(double fc) { Biquad b = Biquad::lp(fc, sr); for (auto& v : mono) v = b(v); }
     void smoothGate() { Biquad b = Biquad::lp(8000, sr); for (auto& v : mono) v = b(v); }
     void delayAndSpace() {
@@ -2207,7 +2368,7 @@ private:
     }
     Stereo finish() {
         // ear candy sits above kick & bass (250 Hz); risers 150 Hz; booms and sub drops keep their low end
-        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110, 120, 150, 90, 110 };   // per category: keep clear of kick & bass
+        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110, 120, 150, 90, 110, 45 };   // per category: keep clear of kick & bass
         double hpf = keepsLowEnd(p.family) ? 25 : catHp[categoryOf(p.family)];
         switch (p.family) {   // sounds whose body lives low (they get the SUB/low end on purpose)
             case BullfrogBass: hpf = 80; break; case ThunderRoll: case VoidRumble: hpf = 35; break; case HeartbeatSub: hpf = 45; break;
