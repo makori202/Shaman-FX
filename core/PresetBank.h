@@ -99,11 +99,18 @@ inline const std::vector<Preset>& presets() {
                 sp.tone = more[c].tone; sp.space = more[c].space; sp.lengthBars = more[c].len; sp.seed = 4000 + f * 8 + c;
                 v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
             }
-        for (int f = HighpassWash; f < NumFamilies; ++f)
+        for (int f = HighpassWash; f < FirstV16; ++f)
             for (int c = 0; c < 5; ++c) { const T& t = isRiser(f) ? risers[c] : hits[c];
                 SoundParams sp; sp.family = f; sp.psych = t.psych; sp.lengthBars = t.len; sp.tone = t.tone; sp.space = t.space;
                 sp.scale = Phrygian; sp.seed = 4500 + f * 5 + c;
                 v.push_back({ std::string(familyName(f)) + " " + t.n, t.n, categoryOf(f), sp }); }
+        // v1.6 Voices: 8 characters per family. Appended at the end.
+        for (int f = FirstV16; f < NumFamilies; ++f)
+            for (int c = 0; c < 8; ++c) {
+                SoundParams sp; sp.family = f; sp.psych = more[c].psych; sp.scale = more[c].scale; sp.sub = more[c].sub;
+                sp.tone = more[c].tone; sp.space = more[c].space; sp.lengthBars = more[c].len; sp.seed = 5000 + f * 8 + c;
+                v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
+            }
         return v;
     }();
     return bank;

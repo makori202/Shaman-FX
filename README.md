@@ -10,6 +10,8 @@ Every sound is synthesised (no samples), in the key of your track and synced to 
 - **v1.2**: JUNGLE, TRIBAL, SCI-FI, ARPS & STABS, ATMOS, PSY PERC: 6 categories x 4 families x 8 = 192 presets. Total 373.
 - **RISERS & IMPACTS**: 9 families x 5 = 45 presets (Noise / Saw / Siren risers, Snare Roll, Reverse Swell,
   Downlifter, Boom Impact, Sub Drop, Crash Impact). Risers end exactly at the end of their length.
+- **VOICES** (v1.6): 10 families x 8 = 80 sung presets, formant-synthesised (glottal pulse + 4 vowel formants): Choir Aah, Choir Phrygian (i - bII - i),
+  Dark Ooh, Dark Cluster, Tribe Chant, Monk Om, Call & Response, Overtone Drone, Overtone Melody, Reverse Ghost. Filtered below 110 Hz.
 - **Controls** (all live while a sound plays): Psych, Tone (instant filter), Space, Volume, Key, Octave (-2..+2), Scale (Minor, Phrygian, Phrygian Dominant, Harmonic Minor,
   Dorian, Locrian, Hungarian Minor, Minor Pentatonic), Length (1-16 bars), Sub, Vary.
 - **Play it**: MIDI notes 36-43 = the 8 pads (MiniLab mkII pads 1-8); any other note = the current sound;

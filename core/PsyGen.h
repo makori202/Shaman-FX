@@ -37,10 +37,13 @@ enum Family { Bubbles, Lasers, AlienTalk, AcidSquiggle, PhaserDrone, Glitch, UFO
               HighpassWash, OctaveStack, AcidRiser, TribalBuild, GateRiser, LaserRiser, ChoirRiser, ShepardRiser, PhaserRiser, GranularRiser, SubRiser, TensionDrone, HelicopterRiser, ClapBuild, ReverseHit,   // Risers
               PsyImpact, MetalSlam, ThunderImpact, GlitchHit, CinematicBoom, ZapImpact, BigGong, ClapExplosion, WaterSplash, KickHit, Whoosh, ShoutHit,   // Impacts
               NoiseDown, SawFall, SubBomb, LaserFall, ShepardFall, TapeStop, FilterClose, SpiralDown, WindDown, DropTail,   // Downlifters
+              // --- v1.6 (append only)
+              ChoirAah, ChoirPhrygian, DarkOoh, DarkCluster, TribeChant, MonkOm, CallResponse, OvertoneDrone, OvertoneMelody, ReverseGhost,   // Voices
               NumFamilies };
-constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks;
-enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, NumCategories };
+constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah;
+enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, NumCategories };
 inline int categoryOf(int f) {
+    if (f >= FirstV16) return CatVoices;
     if (f >= FirstV15) { if (f < HighpassWash) return CatAnimals; if (f < PsyImpact) return CatRisers; if (f < NoiseDown) return CatImpacts; return CatDowns; }
     if (f >= FirstV14) return CatAnimals;
     if (f >= FirstV13) {
@@ -52,7 +55,7 @@ inline int categoryOf(int f) {
     if (f >= FirstTransition) return CatRisers; return CatEarCandy; }
 inline const char* categoryName(int c) {
     static const char* n[] = { "Ear Candy", "Risers", "Dark", "Jungle", "Tribal", "Sci-Fi", "Arps & Stabs", "Atmos", "Psy Perc",
-                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals", "Impacts", "Downlifters" }; return n[c]; }
+                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals", "Impacts", "Downlifters", "Voices" }; return n[c]; }
 inline bool isTransition(int f) { int c = categoryOf(f); return c == CatRisers || c == CatImpacts || c == CatDowns; }
 inline bool isRiser(int f) { return categoryOf(f) == CatRisers; }
 inline bool isDark(int f) { return categoryOf(f) == CatDark; }
@@ -67,7 +70,8 @@ inline const char* familyName(int f) {
                                "Space Pad", "Choir", "Grain Cloud", "Wind", "Tabla Perc", "Clangs", "Shakers", "Stutter Hits",
                                "Tree Frogs", "Monkey Calls", "Howler Roar", "Tropical Birds", "Parrot Squawk", "Cicadas", "Insect Swarm", "Bamboo Marimba", "Liana Creak", "Seed Pod Shaker", "Jungle Drums Far", "Bullfrog Bass", "Owl Hoot", "Wolf Howl", "Woodpecker", "Branch Snaps", "Leaf Rustle", "Crow Caw", "Fire Crackle", "Mushroom Pulse", "Light Drizzle", "Heavy Downpour", "Thunder Roll", "Roof Drips", "Cave Drips", "Stream", "Waterfall", "Rain on Leaves", "Dark Choir", "Demon Whisper", "Heartbeat Sub", "Dungeon Drone", "Chains & Metal", "Void Rumble", "Haunted Music Box", "Crypt Bells", "Breath Rasp", "Coffin Creak", "Whale Song", "Dolphin Clicks", "Deep Bubbles", "Hull Groans", "Jellyfish", "Deep Current", "Tanpura Drone", "Sitar Bends", "Temple Bells", "Conch Shell", "Harmonium", "Bansuri",
                                "Seagulls", "Eagle Cry", "Hawk Screech", "Raven Croak", "Songbird", "Cuckoo", "Dove Coo", "Peacock", "Flock Takeoff", "Kookaburra", "Elephant Trumpet", "Lion Roar", "Hyena Laugh", "Wolf Pack", "Gibbons", "Chimp Screams", "Snake Rattle", "Bat Swarm",
-                               "Baboon Barks", "Macaque Chatter", "Capuchin Squeaks", "Orangutan Call", "Monkey Troop", "Spider Monkey", "Highpass Wash", "Octave Stack", "Acid Riser", "Tribal Build", "Gate Riser", "Laser Riser", "Choir Riser", "Shepard Riser", "Phaser Riser", "Granular Riser", "Sub Riser", "Tension Drone", "Helicopter Riser", "Clap Build", "Reverse Hit", "Psy Impact", "Metal Slam", "Thunder Impact", "Glitch Hit", "Cinematic Boom", "Zap Impact", "Big Gong", "Clap Explosion", "Water Splash", "Kick Hit", "Whoosh", "Shout Hit", "Noise Down", "Saw Fall", "Sub Bomb", "Laser Fall", "Shepard Fall", "Tape Stop", "Filter Close", "Spiral Down", "Wind Down", "Drop Tail" };
+                               "Baboon Barks", "Macaque Chatter", "Capuchin Squeaks", "Orangutan Call", "Monkey Troop", "Spider Monkey", "Highpass Wash", "Octave Stack", "Acid Riser", "Tribal Build", "Gate Riser", "Laser Riser", "Choir Riser", "Shepard Riser", "Phaser Riser", "Granular Riser", "Sub Riser", "Tension Drone", "Helicopter Riser", "Clap Build", "Reverse Hit", "Psy Impact", "Metal Slam", "Thunder Impact", "Glitch Hit", "Cinematic Boom", "Zap Impact", "Big Gong", "Clap Explosion", "Water Splash", "Kick Hit", "Whoosh", "Shout Hit", "Noise Down", "Saw Fall", "Sub Bomb", "Laser Fall", "Shepard Fall", "Tape Stop", "Filter Close", "Spiral Down", "Wind Down", "Drop Tail",
+                               "Choir Aah", "Choir Phrygian", "Dark Ooh", "Dark Cluster", "Tribe Chant", "Monk Om", "Call & Response", "Overtone Drone", "Overtone Melody", "Reverse Ghost" };
     return n[f];
 }
 enum Scale { Minor, Phrygian, PhrygianDominant, HarmonicMinor, Dorian, Locrian, HungarianMinor, MinorPentatonic, NumScales };
@@ -256,6 +260,16 @@ public:
             case SpiralDown: spiralDown(); break;
             case WindDown: windDown(); break;
             case DropTail: dropTail(); break;
+            case ChoirAah: voxChoir(false); break;
+            case ChoirPhrygian: voxChoir(true); break;
+            case DarkOoh: voxDark(false); break;
+            case DarkCluster: voxDark(true); break;
+            case TribeChant: tribeChant(); break;
+            case MonkOm: monkOm(); break;
+            case CallResponse: callResponse(); break;
+            case OvertoneDrone: overtoneDrone(); break;
+            case OvertoneMelody: overtoneMelody(); break;
+            case ReverseGhost: reverseGhost(); break;
             default: break;
         }
         if (!stereoDone) { L = mono; R = mono; }
@@ -1687,6 +1701,137 @@ private:
         reverbAmt = 0.45; delayFb = 0.2;
     }
 
+    // ================= v1.6 VOICES (sung, formant-synthesised: glottal pulse + 4 vowel formants) =================
+    struct Reso { double b0 = 0, a1 = 0, a2 = 0, y1 = 0, y2 = 0;
+        void set(double f, double bw, double sr) { f = std::min(f, sr * 0.45); double r = std::exp(-M_PI * bw / sr); a1 = -2 * r * std::cos(2 * M_PI * f / sr); a2 = r * r; b0 = 1 - r; }
+        double operator()(double x) { double y = b0 * x - a1 * y1 - a2 * y2; y2 = y1; y1 = y; return y; } };
+    struct Vowel { double f[4], bw[4]; };
+    static const Vowel& vowel(int v) {   // a, o, u, e, i (adult male formants)
+        static const Vowel t[] = { { { 800, 1150, 2900, 3900 }, { 80, 90, 120, 130 } }, { { 450, 800, 2830, 3800 }, { 70, 80, 100, 130 } },
+                                   { { 325, 700, 2530, 3500 }, { 50, 60, 170, 180 } }, { { 400, 1700, 2600, 3200 }, { 60, 80, 120, 150 } },
+                                   { { 270, 2140, 2950, 3900 }, { 60, 90, 100, 120 } } }; return t[std::clamp(v, 0, 4)]; }
+    enum { VA, VO, VU, VE, VI };
+    static Vowel mixV(int a, int b, double w) { Vowel o; w = std::clamp(w, 0.0, 1.0);
+        for (int k = 0; k < 4; ++k) { o.f[k] = vowel(a).f[k] * (1 - w) + vowel(b).f[k] * w; o.bw[k] = vowel(a).bw[k] * (1 - w) + vowel(b).bw[k] * w; } return o; }
+    // morph evenly through a list of vowels, x = 0..1
+    static Vowel path(const std::vector<int>& seq, double x) { if (seq.size() == 1) return vowel(seq[0]);
+        double q = std::clamp(x, 0.0, 0.9999) * (seq.size() - 1); int i = (int)q; return mixV(seq[i], seq[std::min(i + 1, (int)seq.size() - 1)], q - i); }
+    // one singer: f0(t) and vowel(t) are functions of seconds; amp(t) the level envelope. gains = formant levels.
+    template <class F0, class VW, class AMP>
+    std::vector<double> sing(double dur, F0 f0, VW vw, AMP amp, double breath, double jitter = 0.004, const double* gains = nullptr) {
+        static const double g0[] = { 1.0, 0.5, 0.25, 0.12 }; const double* g = gains ? gains : g0;
+        std::vector<double> s(at(dur)); Reso r[4]; double ph = 0, prev = 0, jw = 0, pk = 1e-9;
+        for (size_t i = 0; i < s.size(); ++i) { double t = i / sr;
+            if (i % 32 == 0) { Vowel v = vw(t); for (int k = 0; k < 4; ++k) r[k].set(v.f[k] * (1 + 0.04 * p.tone - 0.02), v.bw[k], sr); }
+            jw = 0.9995 * jw + 0.0005 * noise() * 30; double f = std::max(20.0, f0(t) * (1 + jitter * jw));
+            ph += f / sr; if (ph >= 1) ph -= 1;
+            double gl = ph < 0.6 ? 0.5 * (1 - std::cos(M_PI * ph / 0.6)) : std::cos(M_PI * (ph - 0.6) / 0.8);   // Rosenberg glottal pulse
+            double d = (gl - prev) * sr / (3 * f); prev = gl;
+            double src = d + breath * noise(), y = 0; for (int k = 0; k < 4; ++k) y += g[k] * r[k](src);
+            s[i] = y * amp(t); pk = std::max(pk, std::fabs(s[i])); }
+        for (auto& v : s) v /= pk; fade(s, at(0.003), at(0.01)); return s; }
+    double vib(double t, double depth, double rate, double phase, double delayIn = 0.3) const {   // singer vibrato that comes in late
+        return 1 + depth * std::min(1.0, t / delayIn) * std::sin(2 * M_PI * rate * t + phase); }
+    static double swell(double x, double a, double r) { return std::min(1.0, x / std::max(1e-6, a)) * std::min(1.0, (1 - x) / std::max(1e-6, r)); }
+    void stereoInit() { L.assign(N, 0.0); R.assign(N, 0.0); stereoDone = true; }
+
+    void voxChoir(bool progression) {     // open "aah/ooh" choir on the scale chord; progression = i -> bII (Phrygian move) -> i
+        stereoInit(); double T = total(); int V = 4 + (int)(3 * ps());
+        static const int degs[] = { 0, 2, 4, 7, 0, 4, 2 }; static const int octs[] = { 2, 2, 2, 2, 3, 3, 3 };
+        int va = rnd() < 0.5 ? VA : VO, vb = va == VA ? VO : VA;
+        for (int v = 0; v < V; ++v) { double det = std::pow(2.0, (rnd() - 0.5) * 16 / 1200), rate = 4.6 + 0.8 * rnd(), phs = rnd() * 6, pan = 0.12 + 0.76 * (v % 4) / 3.0;
+            double fa = note(degs[v], octs[v]) * det, fb = note(degs[v] + 1, octs[v]) * det;     // bII chord = every voice one scale step up
+            auto f0 = [&](double t) { double x = t / T, w = 0;
+                if (progression) { double seg = x * 3; w = (seg > 1 && seg < 2) ? std::min(1.0, (seg - 1) * 12) * std::min(1.0, (2 - seg) * 12) : 0; }
+                return (fa * (1 - w) + fb * w) * vib(t, 0.006 + 0.008 * ps(), rate, phs, 0.8); };
+            double mo = 1 + 2 * ps();
+            auto vw = [&](double t) { return mixV(v % 2 ? va : vb, v % 2 ? vb : va, 0.5 - 0.5 * std::cos(2 * M_PI * mo * t / T)); };
+            auto a = [&](double t) { return swell(t / T, 0.2, 0.3); };
+            panAdd(sing(T, f0, vw, a, 0.08), 0, pan, 1.0 / V); }
+        reverbAmt = 0.45; delayFb = 0.05;
+    }
+    void voxDark(bool cluster) {         // low "uu/oo" voices; cluster = with a minor-second rub
+        stereoInit(); double T = total(); int V = cluster ? 5 : 4;
+        static const int dc[] = { 0, 1, 4, 0, 0 }, dn[] = { 0, 0, 4, 7 };
+        for (int v = 0; v < V; ++v) { int d = cluster ? dc[v] : dn[v]; int o = (v == V - 1 && cluster) ? 1 : 2;
+            double f = note(d, o) * std::pow(2.0, (rnd() - 0.5) * 12 / 1200), rate = 3.6 + 0.8 * rnd(), phs = rnd() * 6, pan = 0.2 + 0.6 * rnd();
+            std::vector<int> seq = cluster ? std::vector<int>{ VU, VU, VO, VU } : std::vector<int>{ VU, VO, VU, VA, VU };
+            auto f0 = [&](double t) { return f * vib(t, 0.004 + 0.006 * ps(), rate, phs, 1.0) * (1 + 0.01 * ps() * std::sin(2 * M_PI * t / (T * 0.7) + phs)); };
+            auto vw = [&](double t) { return path(seq, t / T); };
+            auto a = [&](double t) { return swell(t / T, 0.3, 0.3); };
+            panAdd(sing(T, f0, vw, a, 0.05, 0.003), 0, pan, 1.0 / V); }
+        reverbAmt = 0.55; delayFb = 0.05;
+    }
+    // a sung syllable with a consonant onset: 'h' (breathy), 'y' (glide from "i"), 'm' (hum into the vowel)
+    std::vector<double> syllable(double dur, double f, char cons, int vw, double accent) {
+        double rate = 4.8 + 0.8 * rnd(), phs = rnd() * 6;
+        auto f0 = [&](double t) { return f * (1 - 0.03 * std::exp(-t * 14)) * vib(t, 0.012, rate, phs, 0.35); };
+        auto vf = [&](double t) { double x = t / std::max(0.05, dur * 0.35);
+            if (cons == 'm') return path({ VU, VU, vw }, x); if (cons == 'y') return path({ VI, vw, vw }, x); return vowel(vw); };
+        auto a = [&](double t) { double x = t / dur; double e = std::min(1.0, t / 0.015) * std::min(1.0, (1 - x) / 0.45);
+            if (cons == 'm') e *= 0.55 + 0.45 * std::clamp((t - 0.12) / 0.05, 0.0, 1.0); return e * accent; };
+        auto s = sing(dur, f0, vf, a, 0.12);
+        if (cons == 'h') { Reso r[4]; Vowel v = vowel(vw); for (int k = 0; k < 4; ++k) r[k].set(v.f[k], v.bw[k] * 2, sr); double pk = 1e-9;
+            std::vector<double> h(s.size()); for (size_t i = 0; i < h.size(); ++i) { double t = i / sr, n = noise(), y = 0; for (int k = 0; k < 4; ++k) y += r[k](n) / (1 + k); h[i] = y * std::exp(-t * 18); pk = std::max(pk, std::fabs(h[i])); }
+            for (size_t i = 0; i < s.size(); ++i) { double t = i / sr; s[i] = s[i] * std::clamp((t - 0.04) / 0.04, 0.0, 1.0) + 0.35 * accent * h[i] / pk; } }
+        return s; }
+    // a group of singers (some an octave down), each a little off in time and pitch, singing a pattern of (degree, cons, vowel, beats)
+    struct Syl { int deg; char cons; int vw; double beats; bool rest; };
+    void group(const std::vector<Syl>& pat, int octave, int V, double gain, double panLo, double panHi, bool lowDoubles) {
+        double len = 0; for (auto& q : pat) len += q.beats * beat;
+        for (int v = 0; v < V; ++v) { double det = std::pow(2.0, (rnd() - 0.5) * 24 / 1200), off = rnd() * 0.025, pan = panLo + (panHi - panLo) * (V > 1 ? (double)v / (V - 1) : 0.5);
+            int o = octave - ((lowDoubles && v % 3 == 0) ? 1 : 0);
+            for (double start = 0; start < total() - 0.05; start += len) { double pos = start; int k = 0;
+                for (auto& q : pat) { double d = q.beats * beat * 0.92;
+                    if (!q.rest && pos < total()) panAdd(syllable(std::min(d, total() - pos), note(q.deg, o) * det, q.cons, q.vw, k % 4 == 0 ? 1.0 : 0.78), pos + off, pan, gain / V);
+                    pos += q.beats * beat; ++k; } } }
+    }
+    std::vector<Syl> chantPattern() {     // a 1-bar call in the scale; psych adds 8th-note syllables
+        static const int dg[] = { 0, 0, 1, 0, 2, 1, 0, -1 }; static const char cs[] = { 'h', 'y' }; static const int vw[] = { VO, VA, VE };
+        std::vector<Syl> pat; double b = 0;
+        while (b < 3.99) { double len = (rnd() < 0.5 * ps() && b < 3.5) ? 0.5 : 1.0; if (b + len > 4) len = 4 - b;
+            pat.push_back({ dg[rndi(0, 7)], cs[pat.size() % 2], vw[rndi(0, 2)], len, false }); b += len; }
+        pat.back().beats = 4 - (b - pat.back().beats);   // keep the bar exact
+        return pat; }
+    void tribeChant() { stereoInit(); auto pat = chantPattern(); group(pat, 2, 4 + (int)(2 * ps()), 1.0, 0.1, 0.9, true);
+        reverbAmt = 0.3; delayFb = 0.25; }
+    void monkOm() { stereoInit(); std::vector<Syl> pat = { { 0, 'm', VO, 4, false }, { 0, 'h', VU, 4, false }, { ps() > 0.5 ? -1 : 0, 'm', VO, 4, false }, { 0, 'h', VU, 4, false } };
+        group(pat, 1, 5, 1.0, 0.15, 0.85, false); reverbAmt = 0.5; delayFb = 0.05; }
+    void callResponse() {               // a high lead calls, the low tribe answers (half a bar each)
+        stereoInit(); int lead[3] = { rndi(3, 5), rndi(2, 4), rndi(1, 3) };
+        std::vector<Syl> call = { { lead[0], 'h', VE, 0.5, false }, { lead[1], 'y', VA, 0.5, false }, { lead[2], 'h', VO, 1, false }, { 0, 'h', VA, 2, true } };
+        std::vector<Syl> resp = { { 0, 'h', VA, 2, true }, { 0, 'h', VO, 0.5, false }, { 0, 'y', VA, 0.5, false }, { -1, 'h', VO, 1, false } };
+        group(call, 3, 2, 0.9, 0.35, 0.65, false); group(resp, 2, 4 + (int)(2 * ps()), 1.0, 0.1, 0.9, true);
+        reverbAmt = 0.3; delayFb = 0.25; }
+    // overtone (throat) singing: a low drone with one very narrow formant that picks out single harmonics
+    std::vector<double> overtone(double f, std::function<double(double)> harm, double phs) {
+        static const double g[] = { 0.4, 2.5, 0.15, 0.08 }; double T = total();
+        auto f0 = [&](double t) { return f * (1 + 0.003 * std::sin(2 * M_PI * 0.3 * t + phs)); };
+        auto vw = [&](double t) { Vowel v; double h = f * harm(t); double fs[4] = { 500, h, 2600, 3500 }, bws[4] = { 150, 22, 200, 250 };
+            for (int k = 0; k < 4; ++k) { v.f[k] = fs[k]; v.bw[k] = bws[k]; } return v; };
+        auto a = [&](double t) { return swell(t / T, 0.12, 0.2); };
+        return sing(T, f0, vw, a, 0.02, 0.002, g); }
+    void overtoneDrone() { stereoInit(); double f = note(0, ps() > 0.6 ? 1 : 2) * (ps() > 0.6 ? 2 : 1), cyc = bar * (ps() > 0.5 ? 1 : 2);
+        int lo = 6 + rndi(0, 2), span = 3 + (int)(3 * ps());
+        auto s = overtone(f, [&](double t) { return lo + span * (0.5 - 0.5 * std::cos(2 * M_PI * t / cyc)); }, 0);
+        panAdd(s, 0, 0.5, 1.0); reverbAmt = 0.35; delayFb = 0.1; }
+    void overtoneMelody() { stereoInit(); static const int hs[] = { 6, 8, 9, 10, 12 }; std::vector<int> seq(8); for (auto& h : seq) h = hs[rndi(0, 4)];
+        double step = beat * (ps() > 0.6 ? 1 : 2), f = note(0, 2);
+        auto hm = [&](double off) { return [=](double t) { return (double)seq[(int)((t + off) / step) % 8]; }; };   // one harmonic per step
+        panAdd(overtone(f, hm(0), 0), 0, 0.2, 0.7); panAdd(overtone(f * 1.004, hm(beat), 2), 0, 0.8, 0.7);
+        reverbAmt = 0.4; delayFb = 0.15; }
+    void reverseGhost() {               // a choir chord with a long tail, played backwards: swells up into the next downbeat
+        stereoInit(); double T = total(); int degs[4] = { 0, 2, 4, 7 };
+        for (int v = 0; v < 4; ++v) { double f = note(degs[v], v < 3 ? 3 : 4) * std::pow(2.0, (rnd() - 0.5) * 16 / 1200), rate = 5 + rnd(), phs = rnd() * 6;
+            auto f0 = [&](double t) { return f * vib(t, 0.008, rate, phs, 0.1); };
+            auto vw = [&](double t) { return path({ VA, VO, VU }, t / T); };
+            auto a = [&](double t) { return std::exp(-t / (T * 0.25)); };
+            std::vector<double> s = sing(T, f0, vw, a, 0.06);
+            reverb(s, 0.75, 1.4 + 0.4 * ps()); std::reverse(s.begin(), s.end());
+            for (size_t i = 0; i < s.size(); ++i) { double x = (double)i / s.size(); s[i] *= x * x; }
+            panAdd(s, 0, 0.15 + 0.7 * v / 3.0, 0.25); }
+        reverbAmt = 0.05; delayFb = 0.0; }
+
     void lowpassAll(double fc) { Biquad b = Biquad::lp(fc, sr); for (auto& v : mono) v = b(v); }
     void smoothGate() { Biquad b = Biquad::lp(8000, sr); for (auto& v : mono) v = b(v); }
     void delayAndSpace() {
@@ -1728,7 +1873,7 @@ private:
     }
     Stereo finish() {
         // ear candy sits above kick & bass (250 Hz); risers 150 Hz; booms and sub drops keep their low end
-        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150 };   // per category: keep clear of kick & bass
+        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110 };   // per category: keep clear of kick & bass
         double hpf = keepsLowEnd(p.family) ? 25 : catHp[categoryOf(p.family)];
         switch (p.family) {   // sounds whose body lives low (they get the SUB/low end on purpose)
             case BullfrogBass: hpf = 80; break; case ThunderRoll: case VoidRumble: hpf = 35; break; case HeartbeatSub: hpf = 45; break;
