@@ -26,7 +26,35 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "octave", 1 }, "Octave", StringArray { "-2", "-1", "0", "+1", "+2" }, 2));   // off = HOLD: key up stops the sound
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "volume", 1 }, "Volume", NormalisableRange<float>(-24, 6), 0.0f,
         AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1) + " dB"; })));
+    // ---- v2.0 live SHAPE (new IDs; defaults = filter fully open, so every saved sound stays exactly the same)
+    StringArray ftypes; for (int t = 0; t < shamanfx::NumFilterTypes; ++t) ftypes.add(shamanfx::filterTypeName(t));
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "ftype", 2 }, "Filter Type", ftypes, 0));
+    NormalisableRange<float> cut(20.0f, 20000.0f, [](float a, float b, float v) { return a * std::pow(b / a, v); },
+                                 [](float a, float b, float x) { return std::log(x / a) / std::log(b / a); });
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "cutoff", 2 }, "Cutoff", cut, 20000.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return v >= 1000 ? String(v / 1000, v >= 10000 ? 1 : 2) + " kHz" : String(roundToInt(v)) + " Hz"; })));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "res", 2 }, "Resonance", NormalisableRange<float>(0, 1), 0.0f, pct));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "drive", 2 }, "Drive", NormalisableRange<float>(0, 24), 0.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1) + " dB"; })));
+    StringArray rates; for (int i = 0; i < 7; ++i) rates.add(shamanfx::lfoRateName(i));
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "lforate", 2 }, "LFO Rate", rates, 4));
+    StringArray shapes; for (int i = 0; i < shamanfx::NumLfoShapes; ++i) shapes.add(shamanfx::lfoShapeName(i));
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "lfoshape", 2 }, "LFO Shape", shapes, 0));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "lfodepth", 2 }, "LFO Depth", NormalisableRange<float>(0, 1), 0.0f, pct));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "envamt", 2 }, "Env Amount", NormalisableRange<float>(-1, 1), 0.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return (v > 0 ? "+" : "") + String(roundToInt(v * 100)) + "%"; })));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "envdecay", 2 }, "Env Decay", NormalisableRange<float>(0.01f, 4.0f, 0.0f, 0.35f), 0.4f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return v < 1 ? String(roundToInt(v * 1000)) + " ms" : String(v, 2) + " s"; })));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "width", 2 }, "Width", NormalisableRange<float>(0, 2), 1.0f, pct));
+    p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "reverse", 2 }, "Reverse", false));
     return { p.begin(), p.end() };
+}
+
+shamanfx::ShapeParams ShamanFXProcessor::shapeParams() const {
+    auto v = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); };
+    shamanfx::ShapeParams s; s.type = (int) v("ftype"); s.cutoff = v("cutoff"); s.res = v("res"); s.drive = v("drive");
+    s.lfoRate = (int) v("lforate"); s.lfoShape = (int) v("lfoshape"); s.lfoDepth = v("lfodepth"); s.envAmt = v("envamt"); s.envDecay = v("envdecay");
+    s.width = v("width"); return s;
 }
 
 ShamanFXProcessor::ShamanFXProcessor()
@@ -47,7 +75,7 @@ ShamanFXProcessor::~ShamanFXProcessor() { stopThread(3000); }
 bool ShamanFXProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
     auto o = l.getMainOutputChannelSet(); return o == AudioChannelSet::stereo() || o == AudioChannelSet::mono();
 }
-void ShamanFXProcessor::prepareToPlay(double sr, int) { if (sr != sampleRateA.load()) { sampleRateA = sr; requestRender(); } }
+void ShamanFXProcessor::prepareToPlay(double sr, int) { if (sr != sampleRateA.load()) { sampleRateA = sr; requestRender(); } shape.prepare(sr); shapeReady = true; }
 
 int ShamanFXProcessor::currentPreset() const { return (int) apvts.getRawParameterValue("preset")->load(); }
 
@@ -105,7 +133,9 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     ScopedNoDenormals nd;
     buffer.clear();
     bool stopAll = stopRequest.exchange(false);
+    double ppq0 = -1;
     if (auto* ph = getPlayHead()) if (auto pos = ph->getPosition()) {
+        if (pos->getIsPlaying()) if (auto q = pos->getPpqPosition()) ppq0 = *q;
         if (auto b = pos->getBpm()) if (std::abs(*b - hostBpm.load()) > 0.01 && *b > 20 && *b < 400) { hostBpm = *b; requestRender(); }
         bool playing = pos->getIsPlaying(); if (wasPlaying && !playing) stopAll = true; wasPlaying = playing;   // transport stop = silence
     }
@@ -152,14 +182,18 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
 
     const float target = Decibels::decibelsToGain(apvts.getRawParameterValue("volume")->load());
     const float toneT = apvts.getRawParameterValue("tone")->load();
+    const bool rev = apvts.getRawParameterValue("reverse")->load() > 0.5f;
+    if (!shapeReady) { shape.prepare(sampleRateA.load()); shapeReady = true; }
+    shape.set(shapeParams());
+    const double bpmNow = hostBpm.load(), beatsPerSample = bpmNow / 60.0 / sampleRateA.load();
     float* L = buffer.getWritePointer(0); float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
     const float relStep = 1.0f / (0.04f * (float) sampleRateA.load());     // 40 ms release: stops without a click
     const double srd = sampleRateA.load();
     size_t e = 0;
     for (int i = 0, nS = buffer.getNumSamples(); i < nS; ++i) {
         while (e < ne && evs[e].t <= i) { const Ev& ev = evs[e++];
-            if (ev.kind == 0 || ev.kind == 3) startVoice(i, mb, ev.g, -1, ev.note);
-            else if (ev.kind == 1) startVoice(i, pb[ev.note - firstPadNote], ev.g, ev.note - firstPadNote, ev.note);
+            if (ev.kind == 0 || ev.kind == 3) { startVoice(i, mb, ev.g, -1, ev.note); shape.trigger(); }
+            else if (ev.kind == 1) { startVoice(i, pb[ev.note - firstPadNote], ev.g, ev.note - firstPadNote, ev.note); shape.trigger(); }
             else if (hold) for (auto& v : voices) if (v.active && v.note == ev.note) v.release = true; }
         volGain += (target - volGain) * 0.001f;
         toneS += (toneT - toneS) * 0.0015f;
@@ -170,25 +204,34 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
             if (v.loop && !v.release && v.xf == 0 && v.pos + (size_t) kLoopXf >= v.buf->size() && v.buf->size() > (size_t) kLoopXf * 4) {
                 v.old = v.buf; v.oldPos = v.pos; v.pos = 0; v.xf = v.xfLen = kLoopXf; }       // wrap with a crossfade: no gap, no click
             if (v.pos >= v.buf->size()) { if (v.loop && !v.release) v.pos = 0; else { v.active = false; continue; } }
-            float vl = v.buf->L[v.pos], vr = v.buf->R[v.pos];
+            const size_t rp = rev ? v.buf->size() - 1 - v.pos : v.pos;      // REVERSE: read the sound backwards
+            float vl = v.buf->L[rp], vr = v.buf->R[rp];
             if (v.xf > 0) {                                           // crossfade old render -> new render
                 float w = (float) v.xf / (float) v.xfLen, ol = 0, orr = 0;
-                if (v.old && v.oldPos < v.old->size()) { ol = v.old->L[v.oldPos]; orr = v.old->R[v.oldPos]; }
+                if (v.old && v.oldPos < v.old->size()) { size_t op = rev ? v.old->size() - 1 - v.oldPos : v.oldPos; ol = v.old->L[op]; orr = v.old->R[op]; }
                 vl = vl * (1 - w) + ol * w; vr = vr * (1 - w) + orr * w; ++v.oldPos; if (--v.xf == 0) v.old.reset(); }
             if (v.release) { v.env -= relStep; if (v.env <= 0) { v.active = false; v.buf.reset(); v.old.reset(); continue; } }
             l += vl * v.gain * v.env; r += vr * v.gain * v.env; ++v.pos; }
         // live TONE: 2-pole TPT low-pass, smooth under modulation
         auto lp = [&](float x, float* z) { float g = toneG, k = 1.414f, a1 = 1 / (1 + g * (g + k));
             float v3 = x - z[1], v1 = a1 * z[0] + g * a1 * v3, v2 = z[1] + g * v1; z[0] = 2 * v1 - z[0]; z[1] = 2 * v2 - z[1]; return v2; };
-        l = lp(l, zl) * volGain; r = lp(r, zr) * volGain;
+        l = lp(l, zl); r = lp(r, zr);
+        shape.process(l, r, ppq0 < 0 ? -1.0 : ppq0 + i * beatsPerSample, bpmNow);    // DRIVE -> FILTER (+LFO/ENV) -> WIDTH
+        l *= volGain; r *= volGain;
         auto sc = [](float x) { float a = std::abs(x); return a < 0.9f ? x : std::copysign(0.9f + 0.099f * std::tanh((a - 0.9f) / 0.099f), x); };
         L[i] = sc(l); if (R) R[i] = sc(r); else L[i] = sc(0.5f * (l + r));
     }
+    lfoView = (float) shape.lfoValue();
 }
 
 File ShamanFXProcessor::renderToWavFile() {
     auto sp = currentSound(); sp.tone = apvts.getRawParameterValue("tone")->load();   // the file sounds like what you hear
     shamanfx::Gen g(48000); auto s = g.render(sp);
+    if (apvts.getRawParameterValue("reverse")->load() > 0.5f) { std::reverse(s.L.begin(), s.L.end()); std::reverse(s.R.begin(), s.R.end()); }
+    { shamanfx::Shape sh; sh.prepare(48000); sh.set(shapeParams()); sh.reset(); sh.trigger();     // the file = what you hear (filter, LFO, env, drive, width)
+      const double bps = sp.bpm / 60.0 / 48000.0; float pk = 0;
+      for (size_t i = 0; i < s.size(); ++i) { sh.process(s.L[i], s.R[i], i * bps, sp.bpm); pk = std::max(pk, std::max(std::abs(s.L[i]), std::abs(s.R[i]))); }
+      if (pk > 0.98f) { float g2 = 0.98f / pk; for (size_t i = 0; i < s.size(); ++i) { s.L[i] *= g2; s.R[i] *= g2; } } }
     String name = String(shamanfx::presets()[(size_t) currentPreset()].name) + " " + keyName(sp.key) + " " + String(roundToInt(sp.bpm)) + "bpm";
     name = File::createLegalFileName("SHAMAN FX - " + name + ".wav");
     auto dir = File::getSpecialLocation(File::tempDirectory).getChildFile("SHAMAN FX"); dir.createDirectory();

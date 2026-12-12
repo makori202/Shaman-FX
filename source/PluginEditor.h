@@ -3,7 +3,7 @@
 #include "PluginProcessor.h"
 
 namespace fxui {
-constexpr int W = 1040, H = 630;
+constexpr int W = 1180, H = 700;
 
 class LnF : public juce::LookAndFeel_V4 {
 public:
@@ -14,11 +14,13 @@ public:
     juce::Font getComboBoxFont(juce::ComboBox&) override;
     juce::Font getPopupMenuFont() override;
     void drawComboBox(juce::Graphics&, int, int, bool, int, int, int, int, juce::ComboBox&) override;
+    void fillTextEditorBackground(juce::Graphics&, int, int, juce::TextEditor&) override;
+    void drawTextEditorOutline(juce::Graphics&, int, int, juce::TextEditor&) override;
 };
 
 class Knob : public juce::Component {
 public:
-    Knob(juce::AudioProcessorValueTreeState&, const juce::String& id, const juce::String& label, int size);
+    Knob(juce::AudioProcessorValueTreeState&, const juce::String& id, const juce::String& label, int size, bool bipolar = false);
     void resized() override; void paint(juce::Graphics&) override;
     juce::Slider slider; int size;
 private:
@@ -48,27 +50,31 @@ public:
     explicit Panel(ShamanFXProcessor&);
     ~Panel() override;
     void paint(juce::Graphics&) override; void resized() override;
+    void showPreset(int preset) { choose(preset, false); setTab(shamanfx::presets()[(size_t) preset].category); }   // used by the snapshot tool
 private:
     void timerCallback() override;
     struct FamilyModel; struct PresetModel; struct CategoryModel;
     std::unique_ptr<FamilyModel> famModel; std::unique_ptr<PresetModel> preModel; std::unique_ptr<CategoryModel> catModel;
     friend struct FamilyModel; friend struct PresetModel; friend struct CategoryModel;
     void setTab(int t); void rebuildPresetList(bool keepSelection = true); void step(int dir); void choose(int preset, bool audition);
+    void randomPreset();
     std::vector<int> familiesForTab() const; std::vector<int> visiblePresets;
+    bool searching() const { return search.getText().trim().isNotEmpty(); }
+    bool matches(int preset) const;
 
     ShamanFXProcessor& proc; LnF lnf; juce::Image emblem;
-    juce::TextButton tabCandy { "EAR CANDY" }, tabDark { "DARK" }, tabRisers { "RISERS & IMPACTS" }, tabFav { juce::String(juce::CharPointer_UTF8("\xe2\x98\x85 FAVOURITES")) },
-        showHidden { "SHOW HIDDEN" }, prev { juce::String(juce::CharPointer_UTF8("\xe2\x97\x80")) }, next { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6")) },
+    juce::TextButton showHidden { "SHOW HIDDEN" }, prev { juce::String(juce::CharPointer_UTF8("\xe2\x97\x80")) }, next { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6")) },
         play { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6  PLAY")) }, fav { juce::String(juce::CharPointer_UTF8("\xe2\x98\x85")) }, hide { "HIDE" },
-        vary { "VARY" }, sub { "SUB" }, assign { "ASSIGN" }, stop { "STOP" }, oneshot { "ONE SHOT" };
+        vary { "VARY" }, sub { "SUB" }, assign { "ASSIGN PAD" }, stop { "STOP" }, oneshot { "ONE SHOT" }, random { "RANDOM" }, reverse { "REVERSE" };
+    juce::TextEditor search;
     juce::ListBox categoryList, familyList, presetList;
-    juce::ComboBox keyBox, octBox, scaleBox, lengthBox;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, octAtt, scaleAtt, lengthAtt;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt;
-    Knob psych, tone, space, volume;
+    juce::ComboBox keyBox, octBox, scaleBox, lengthBox, ftypeBox, lfoRateBox, lfoShapeBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, octAtt, scaleAtt, lengthAtt, ftypeAtt, lfoRateAtt, lfoShapeAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt, revAtt;
+    Knob psych, tone, space, volume, cutoff, res, drive, lfoDepth, envAmt, envDecay, width;
     DragButton drag;
     std::vector<std::unique_ptr<Pad>> pads;
-    int tab = 0, family = 0, shownPreset = -1; bool syncing = false;
+    int tab = 0, family = 0, shownPreset = -1; bool syncing = false; juce::Random rng;
 };
 } // namespace fxui
 
@@ -76,6 +82,5 @@ class ShamanFXEditor : public juce::AudioProcessorEditor {
 public:
     explicit ShamanFXEditor(ShamanFXProcessor&);
     void resized() override;
-private:
     fxui::Panel panel;
 };

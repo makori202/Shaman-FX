@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ShamanFX VERSION 1.6.0)
+project(ShamanFX VERSION 2.0.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -7,13 +7,19 @@ if(MSVC)
 endif()
 
 add_executable(test_fx tests/test_fx.cpp)
+add_executable(test_shape tests/test_shape.cpp)
 enable_testing()
 add_test(NAME fx COMMAND test_fx)
+add_test(NAME shape COMMAND test_shape)
 
 option(SHAMAN_BUILD_PLUGIN "Build the JUCE plugin" ON)
 if(SHAMAN_BUILD_PLUGIN)
   include(FetchContent)
-  FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.4 GIT_SHALLOW TRUE)
+  if(DEFINED JUCE_LOCAL_DIR)
+    FetchContent_Declare(JUCE SOURCE_DIR ${JUCE_LOCAL_DIR})
+  else()
+    FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 8.0.4 GIT_SHALLOW TRUE)
+  endif()
   FetchContent_MakeAvailable(JUCE)
   # Identity codes are PERMANENT: changing them breaks every saved Ableton set.
   juce_add_plugin(ShamanFX
@@ -36,4 +42,13 @@ if(SHAMAN_BUILD_PLUGIN)
   target_compile_definitions(ShamanFX PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
   target_link_libraries(ShamanFX PRIVATE ShamanFXData juce::juce_audio_utils
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
+
+  # UI snapshot tool: renders the plugin window to PNG on CI, so the look can be checked without a DAW.
+  juce_add_console_app(ShamanFXSnapshot PRODUCT_NAME "SHAMAN FX Snapshot")
+  target_sources(ShamanFXSnapshot PRIVATE tools/snapshot.cpp source/PluginProcessor.cpp source/PluginEditor.cpp source/NativeDrag.cpp)
+  target_include_directories(ShamanFXSnapshot PRIVATE core source)
+  target_compile_definitions(ShamanFXSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_ALSA=0 JUCE_JACK=0
+    JucePlugin_VersionString="${PROJECT_VERSION}" JUCE_STANDALONE_APPLICATION=1)
+  target_link_libraries(ShamanFXSnapshot PRIVATE ShamanFXData juce::juce_audio_utils juce::juce_audio_processors juce::juce_gui_extra
+    PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 endif()

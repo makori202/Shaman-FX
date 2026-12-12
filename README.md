@@ -12,6 +12,9 @@ Every sound is synthesised (no samples), in the key of your track and synced to 
   Downlifter, Boom Impact, Sub Drop, Crash Impact). Risers end exactly at the end of their length.
 - **VOICES** (v1.6): 10 families x 8 = 80 sung presets, formant-synthesised (glottal pulse + 4 vowel formants): Choir Aah, Choir Phrygian (i - bII - i),
   Dark Ooh, Dark Cluster, Tribe Chant, Monk Om, Call & Response, Overtone Drone, Overtone Melody, Reverse Ghost. Filtered below 110 Hz.
+- **SHAPE** (v2.0, live): Cytomic-style TPT state-variable filter (LP12/LP24/BP/HP/Notch), cutoff, resonance, drive, tempo-synced LFO
+  (6 shapes) and per-note envelope on cutoff, width, reverse. Defaults are a bit-exact bypass. DRAG TO ABLETON exports with SHAPE applied.
+- **Browser** (v2.0): search, random, counts. **UI screenshots** are rendered on every CI build (artifact SHAMAN-FX-Screenshots).
 - **Controls** (all live while a sound plays): Psych, Tone (instant filter), Space, Volume, Key, Octave (-2..+2), Scale (Minor, Phrygian, Phrygian Dominant, Harmonic Minor,
   Dorian, Locrian, Hungarian Minor, Minor Pentatonic), Length (1-16 bars), Sub, Vary.
 - **Play it**: MIDI notes 36-43 = the 8 pads (MiniLab mkII pads 1-8); any other note = the current sound;

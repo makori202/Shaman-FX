@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "PresetBank.h"
+#include "Shape.h"
 #include <array>
 #include <set>
 #include <memory>
@@ -50,6 +51,7 @@ public:
     void releasePad(int p) { padReleaseMask |= (1 << p); }
     std::atomic<int> padReleaseMask { 0 };
     std::atomic<int> padPreviewMask { 0 };
+    std::atomic<float> lfoView { 0 };                 // for the GUI's LFO lamp
     juce::File renderToWavFile();                     // for drag & drop into Ableton
     std::array<int, numPads> pads;                    // preset index on each pad
     void assignPad(int pad, int preset) { pads[(size_t)pad] = preset; requestRender(); }
@@ -81,6 +83,8 @@ private:
     float toneS = 1.0f, toneG = 1.0f, zl[2] = { 0, 0 }, zr[2] = { 0, 0 };
     int appliedPreset = -1; bool loadingState = false;
     float volGain = 1.0f;
+    shamanfx::Shape shape; bool shapeReady = false;
+    shamanfx::ShapeParams shapeParams() const;
     std::unique_ptr<juce::PropertiesFile> globalProps;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ShamanFXProcessor)
 };

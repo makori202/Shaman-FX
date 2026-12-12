@@ -1,0 +1,44 @@
+// SHAMAN FX tests: the live SHAPE chain (filter, LFO, envelope, drive, width). Run in CI.
+#include "../core/Shape.h"
+#include <cstdio>
+#include <vector>
+#include <random>
+using namespace shamanfx;
+static int fails = 0;
+#define CHECK(c, ...) do { if (!(c)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); fails++; } else { printf("ok: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
+static const double SR = 48000;
+static double run(ShapeParams p, std::vector<float> in, std::vector<float>* outL = nullptr, std::vector<float>* outR = nullptr, double beat0 = -1) {
+    Shape s; s.prepare(SR); s.set(p); s.reset(); double e = 0;
+    for (size_t i = 0; i < in.size(); ++i) { float l = in[i], r = in[i] * 0.5f; s.process(l, r, beat0 < 0 ? -1 : beat0 + i / SR * 145 / 60, 145);
+        if (outL) outL->push_back(l); if (outR) outR->push_back(r); if (i > in.size() / 4) e += (double) l * l; }
+    return e;
+}
+static std::vector<float> noise(size_t n) { std::mt19937 g(1); std::normal_distribution<float> d(0, 0.3f); std::vector<float> v(n); for (auto& x : v) x = d(g); return v; }
+static std::vector<float> sine(double f, size_t n) { std::vector<float> v(n); for (size_t i = 0; i < n; ++i) v[i] = 0.3f * (float) std::sin(2 * M_PI * f * i / SR); return v; }
+static double hiEnergy(const std::vector<float>& x) { double e = 0, prev = 0; for (size_t i = x.size() / 4; i < x.size(); ++i) { double d = x[i] - prev; prev = x[i]; e += d * d; } return e; }   // crude: differentiator ~ highs
+
+int main() {
+    auto n = noise(96000);
+    { ShapeParams p; std::vector<float> L; run(p, n, &L); bool same = true; for (size_t i = 0; i < n.size(); ++i) if (L[i] != n[i]) same = false;
+      CHECK(same, "default settings = bit-exact bypass (old presets sound unchanged)"); }
+    { ShapeParams p; p.cutoff = 800; std::vector<float> L, D; run(p, n, &L); ShapeParams o; run(o, n, &D);
+      double r = hiEnergy(L) / hiEnergy(D); CHECK(r < 0.02, "LP 800 Hz removes highs (hi-energy ratio %.4f)", r); }
+    { ShapeParams p; p.type = FiltHP; p.cutoff = 2000; auto s = sine(60, 96000); double e0 = 0; for (size_t i = 24000; i < s.size(); ++i) e0 += s[i] * s[i];
+      double e = run(p, s); CHECK(e < e0 * 1e-3, "HP 2 kHz kills a 60 Hz sine (%.1f dB)", 10 * std::log10(e / e0 + 1e-30)); }
+    { ShapeParams a; a.cutoff = 1000; a.res = 0; ShapeParams b = a; b.res = 1; auto s = sine(1000, 96000);
+      double ea = run(a, s), eb = run(b, s); CHECK(eb > ea * 50, "RESONANCE boosts the cutoff region (+%.1f dB)", 10 * std::log10(eb / ea)); }
+    { ShapeParams p; p.type = FiltLP24; p.res = 1; p.drive = 24; p.lfoDepth = 1; p.lfoShape = LfoSH; p.lfoRate = 0; p.envAmt = 1; p.envDecay = 0.05; p.cutoff = 300;
+      for (int t = 0; t < NumFilterTypes; ++t) { p.type = t; std::vector<float> L; Shape s; s.prepare(SR); s.set(p); s.reset(); bool fin = true; double pk = 0;
+        for (size_t i = 0; i < n.size(); ++i) { if (i % 4800 == 0) s.trigger(); float l = n[i] * 3, r = -n[i]; s.process(l, r, -1, 145); if (!std::isfinite(l) || !std::isfinite(r)) fin = false; pk = std::max(pk, (double) std::fabs(l)); }
+        CHECK(fin && pk < 40, "%s at max resonance + drive + fast S&H LFO + envelope stays stable (peak %.2f)", filterTypeName(t), pk); } }
+    { ShapeParams p; p.res = 1; p.cutoff = 500; std::vector<float> imp(SR * 2, 0.0f); imp[10] = 1; std::vector<float> L; run(p, imp, &L);
+      double tail = 0; for (size_t i = L.size() - 4800; i < L.size(); ++i) tail = std::max(tail, (double) std::fabs(L[i]));
+      CHECK(tail < 1e-3, "impulse at max resonance rings out (tail %.6f)", tail); }
+    { ShapeParams p; p.width = 0; std::vector<float> L, R; run(p, n, &L, &R); bool mono = true; for (size_t i = 0; i < L.size(); ++i) if (std::fabs(L[i] - R[i]) > 1e-6) mono = false;
+      CHECK(mono, "WIDTH 0 = mono"); }
+    { ShapeParams p; p.cutoff = 1000; p.lfoDepth = 1; p.lfoRate = 2; Shape s; s.prepare(SR); s.set(p); s.reset(); double mn = 9, mx = -9; float l = 0, r = 0;
+      for (int i = 0; i < 48000; ++i) { s.process(l, r, i / SR * 145 / 60, 145); mn = std::min(mn, s.lfoValue()); mx = std::max(mx, s.lfoValue()); }
+      CHECK(mx > 0.99 && mn < -0.99, "tempo-synced LFO sweeps full range (%.2f .. %.2f)", mn, mx); }
+    printf(fails ? "\n%d SHAPE TEST(S) FAILED\n" : "\nALL SHAPE TESTS PASSED\n", fails);
+    return fails ? 1 : 0;
+}

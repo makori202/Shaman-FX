@@ -9,6 +9,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: SHAPE tests (filter, LFO, envelope, drive, width)
+        run: |
+          g++ -O2 -std=c++17 tests/test_shape.cpp -o test_shape
+          ./test_shape
       - name: Render every preset (no NaN, no clipping, no clicks, risers rise)
         run: |
           g++ -O2 -std=c++17 tests/test_fx.cpp -o test_fx
@@ -20,12 +24,23 @@ jobs:
       - uses: actions/checkout@v4
       - name: Configure
         run: cmake -B build -A x64
-      - name: Build tests and plugin
-        run: cmake --build build --config Release --target test_fx ShamanFX_VST3 --parallel
+      - name: Build tests, plugin and UI snapshot tool
+        run: cmake --build build --config Release --target test_fx test_shape ShamanFX_VST3 ShamanFXSnapshot --parallel
+      - name: SHAPE tests on Windows (MSVC)
+        run: build\Release\test_shape.exe
       - name: Preset tests on Windows (MSVC)
         run: build\Release\test_fx.exe
+      - name: UI screenshots
+        run: |
+          $exe = Get-ChildItem -Recurse build -Filter "ShamanFXSnapshot.exe" | Select-Object -First 1
+          & $exe.FullName snapshots
       - name: Upload VST3
         uses: actions/upload-artifact@v4
         with:
           name: SHAMAN-FX-VST3-Windows
           path: build/ShamanFX_artefacts/Release/VST3/
+      - name: Upload UI screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHAMAN-FX-Screenshots
+          path: snapshots/
