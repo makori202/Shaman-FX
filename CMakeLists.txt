@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ShamanFX VERSION 2.1.1)
+project(ShamanFX VERSION 2.2.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -36,7 +36,8 @@ if(SHAMAN_BUILD_PLUGIN)
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Instrument Synth)
   juce_add_binary_data(ShamanFXData SOURCES resources/emblem.png
-    resources/fonts/ArchivoBlack-Regular.ttf resources/fonts/Inter-Bold.otf resources/fonts/DejaVuSansMono.ttf)
+    resources/fonts/ArchivoBlack-Regular.ttf resources/fonts/Inter-Bold.otf resources/fonts/DejaVuSansMono.ttf
+    resources/samples/ambience.s16 resources/samples/boing.s16 resources/samples/buried.s16 resources/samples/creepy.s16 resources/samples/dark_impact.s16 resources/samples/door_knock.s16 resources/samples/footsteps.s16 resources/samples/goofy_laugh.s16 resources/samples/helicopter.s16 resources/samples/insect.s16 resources/samples/loon.s16 resources/samples/loons.s16 resources/samples/monkey_laugh.s16 resources/samples/monkeys.s16 resources/samples/motorcycle.s16 resources/samples/okiku.s16 resources/samples/page.s16 resources/samples/paranormal.s16 resources/samples/raven.s16 resources/samples/sheath.s16 resources/samples/slow_swoosh.s16 resources/samples/swoosh_boom.s16 resources/samples/wolf_howl.s16 resources/samples/wolves.s16 resources/samples/wood_crack.s16)
   target_sources(ShamanFX PRIVATE source/PluginProcessor.cpp source/PluginEditor.cpp source/NativeDrag.cpp)
   target_include_directories(ShamanFX PRIVATE core source)
   target_compile_definitions(ShamanFX PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)

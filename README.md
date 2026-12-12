@@ -27,3 +27,12 @@ Every sound is synthesised (no samples), in the key of your track and synced to 
 
 Preset order and parameter IDs are permanent. Tests (`tests/test_fx.cpp`) render every preset at 44.1/48/96 kHz on Linux and Windows.
 See `INSTALL.he.md`.
+
+## Field recordings (v2.2)
+`resources/samples/*.s16` are trimmed mono excerpts of recordings Yaniv supplied from Pixabay (Pixabay Content License: free use in
+projects; not to be redistributed as stand-alone files). SHAMAN FX never plays them raw: every family processes them (tuned to the
+key, stutters, granular clouds, filters, reverse, tempo gating, space). DRAG TO ABLETON exports the processed result only.
+Families: Wolf Howl Shaman, Wolf Pack, Raven Calls, Loon Spirit, Loon Lake, Monkey Laugh Stutter, Monkey Troop (Animals);
+Insect Grains, Jungle Laugh Stutter (Jungle); Buried Secrets, Okiku Well, Paranormal, Creepy Depths, Door Knocks, Raven Night (HORROR);
+Rotor Sync, Moto Doppler, Heli Rise (MACHINES); Dark Impact Field, Wood Crack Hit, Metal Sheath Hit (Impacts); Swoosh Rise,
+Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Perc); Field Ambience (Atmos). 1558 presets total.

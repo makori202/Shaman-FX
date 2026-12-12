@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "BinaryData.h"
 #include "PluginEditor.h"
 using namespace juce;
 using APVTS = AudioProcessorValueTreeState;
@@ -60,6 +61,9 @@ shamanfx::ShapeParams ShamanFXProcessor::shapeParams() const {
 ShamanFXProcessor::ShamanFXProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", AudioChannelSet::stereo(), true)),
       apvts(*this, nullptr, "PARAMS", createLayout()), Thread("SHAMAN FX render") {
+    // v2.2: Yaniv's field recordings (embedded) -> the engine's sample registry
+    for (int id = 0; id < shamanfx::NumSamples; ++id) { int size = 0;
+        if (auto* d = BinaryData::getNamedResource((juce::String(shamanfx::sampleInfo(id).file) + "_s16").toRawUTF8(), size)) shamanfx::registerSample(id, d, (size_t) size); }
     auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t)i].name == n) return i; return 0; };
     pads = { find("Bubbles Goa"), find("Lasers Deep"), find("Alien Talk Twisted"), find("Acid Squiggle Goa"),
              find("UFO Floating"), find("Chirps Oriental"), find("Noise Riser 8 Bars"), find("Boom Impact Big") };

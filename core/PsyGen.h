@@ -7,7 +7,8 @@
 #include <cmath>
 #include <algorithm>
 #include <functional>
-#include "acid/EventRender.h"   // SHAMAN ACID core (copy) for the Acid Squiggle family
+#include "acid/EventRender.h"
+#include "Samples.h"            // Yaniv's field recordings (v2.2)   // SHAMAN ACID core (copy) for the Acid Squiggle family
 
 namespace shamanfx {
 
@@ -43,10 +44,41 @@ enum Family { Bubbles, Lasers, AlienTalk, AcidSquiggle, PhaserDrone, Glitch, UFO
               OvertoneRiser, GatedChoir,   // Voices
               ZapShot, ZapSnare, ZapRoll, ZapRhythm,   // Zaps
               GoaSyncSweep, DistortedSquelch, SHCrawler, VowelTalker, PsyGrowlFX, DelayThrow, RingCrystals, ReverseTonalHit,   // Psy Classics
+              // --- v2.2 field recordings (append only)
+              FldWolfHowl, FldWolfPack, FldRaven, FldLoonSpirit, FldLoonLake, FldMonkeyLaughs, FldMonkeyTroop, FldInsectGrains, FldLaughStutter, FldBuried, FldOkiku, FldParanormal, FldCreepy, FldDoorKnocks, FldRavenNight, FldRotorSync, FldMotoDoppler, FldHeliRise, FldDarkImpact, FldWoodCrack, FldMetalHit, FldSwooshRise, FldSlowSwooshRise, FldBoingPerc, FldPagePerc, FldIceSteps, FldAmbience,
               NumFamilies };
-constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah, FirstV20 = OvertoneRiser;
-enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, CatZaps, CatClassics, NumCategories };
+constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah, FirstV20 = OvertoneRiser, FirstV22 = FldWolfHowl;
+enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, CatZaps, CatClassics, CatHorror, CatMachines, NumCategories };
 inline int categoryOf(int f) {
+    if (f >= FirstV22) switch (f) {
+        case FldWolfHowl: return CatAnimals;
+        case FldWolfPack: return CatAnimals;
+        case FldRaven: return CatAnimals;
+        case FldLoonSpirit: return CatAnimals;
+        case FldLoonLake: return CatAnimals;
+        case FldMonkeyLaughs: return CatAnimals;
+        case FldMonkeyTroop: return CatAnimals;
+        case FldInsectGrains: return CatJungle;
+        case FldLaughStutter: return CatJungle;
+        case FldBuried: return CatHorror;
+        case FldOkiku: return CatHorror;
+        case FldParanormal: return CatHorror;
+        case FldCreepy: return CatHorror;
+        case FldDoorKnocks: return CatHorror;
+        case FldRavenNight: return CatHorror;
+        case FldRotorSync: return CatMachines;
+        case FldMotoDoppler: return CatMachines;
+        case FldHeliRise: return CatMachines;
+        case FldDarkImpact: return CatImpacts;
+        case FldWoodCrack: return CatImpacts;
+        case FldMetalHit: return CatImpacts;
+        case FldSwooshRise: return CatRisers;
+        case FldSlowSwooshRise: return CatRisers;
+        case FldBoingPerc: return CatPerc;
+        case FldPagePerc: return CatPerc;
+        case FldIceSteps: return CatPerc;
+        case FldAmbience: return CatAtmos;
+        default: return CatAtmos; }
     if (f >= FirstV20) { if (f < ZapShot) return CatVoices; if (f < GoaSyncSweep) return CatZaps; return CatClassics; }
     if (f >= FirstV16) return CatVoices;
     if (f >= FirstV15) { if (f < HighpassWash) return CatAnimals; if (f < PsyImpact) return CatRisers; if (f < NoiseDown) return CatImpacts; return CatDowns; }
@@ -60,7 +92,7 @@ inline int categoryOf(int f) {
     if (f >= FirstTransition) return CatRisers; return CatEarCandy; }
 inline const char* categoryName(int c) {
     static const char* n[] = { "Ear Candy", "Risers", "Dark", "Jungle", "Tribal", "Sci-Fi", "Arps & Stabs", "Atmos", "Psy Perc",
-                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals", "Impacts", "Downlifters", "Voices", "Zaps", "Psy Classics" }; return n[c]; }
+                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals", "Impacts", "Downlifters", "Voices", "Zaps", "Psy Classics", "Horror", "Machines" }; return n[c]; }
 inline bool isTransition(int f) { int c = categoryOf(f); return c == CatRisers || c == CatImpacts || c == CatDowns; }
 inline bool isRiser(int f) { return categoryOf(f) == CatRisers; }
 inline bool isDark(int f) { return categoryOf(f) == CatDark; }
@@ -78,7 +110,8 @@ inline const char* familyName(int f) {
                                "Baboon Barks", "Macaque Chatter", "Capuchin Squeaks", "Orangutan Call", "Monkey Troop", "Spider Monkey", "Highpass Wash", "Octave Stack", "Acid Riser", "Tribal Build", "Gate Riser", "Laser Riser", "Choir Riser", "Shepard Riser", "Phaser Riser", "Granular Riser", "Sub Riser", "Tension Drone", "Helicopter Riser", "Clap Build", "Reverse Hit", "Psy Impact", "Metal Slam", "Thunder Impact", "Glitch Hit", "Cinematic Boom", "Zap Impact", "Big Gong", "Clap Explosion", "Water Splash", "Kick Hit", "Whoosh", "Shout Hit", "Noise Down", "Saw Fall", "Sub Bomb", "Laser Fall", "Shepard Fall", "Tape Stop", "Filter Close", "Spiral Down", "Wind Down", "Drop Tail",
                                "Choir Aah", "Choir Phrygian", "Dark Ooh", "Dark Cluster", "Tribe Chant", "Monk Om", "Call & Response", "Overtone Drone", "Overtone Melody", "Reverse Ghost",
                                "Overtone Riser", "Gated Choir", "Zap Shot", "Zap Snare", "Zap Roll", "Zap Rhythm",
-                               "Goa Sync Sweep", "Distorted Squelch", "S&H Crawler", "Vowel Talker", "Psy Growl FX", "Delay Throw", "Ring Crystals", "Reverse Tonal Hit" };
+                               "Goa Sync Sweep", "Distorted Squelch", "S&H Crawler", "Vowel Talker", "Psy Growl FX", "Delay Throw", "Ring Crystals", "Reverse Tonal Hit",
+                               "Wolf Howl Shaman", "Wolf Pack", "Raven Calls", "Loon Spirit", "Loon Lake", "Monkey Laugh Stutter", "Monkey Troop", "Insect Grains", "Jungle Laugh Stutter", "Buried Secrets", "Okiku Well", "Paranormal", "Creepy Depths", "Door Knocks", "Raven Night", "Rotor Sync", "Moto Doppler", "Heli Rise", "Dark Impact Field", "Wood Crack Hit", "Metal Sheath Hit", "Swoosh Rise", "Slow Swoosh Rise", "Boing Perc", "Page Flip Perc", "Ice Steps Groove", "Field Ambience" };
     return n[f];
 }
 enum Scale { Minor, Phrygian, PhrygianDominant, HarmonicMinor, Dorian, Locrian, HungarianMinor, MinorPentatonic, NumScales };
@@ -291,6 +324,33 @@ public:
             case DelayThrow: delayThrow(); break;
             case RingCrystals: ringCrystals(); break;
             case ReverseTonalHit: reverseTonalHit(); break;
+            case FldWolfHowl: fldWolfHowl(); break;
+            case FldWolfPack: fldWolfPack(); break;
+            case FldRaven: fldRaven(); break;
+            case FldLoonSpirit: fldLoonSpirit(); break;
+            case FldLoonLake: fldLoonLake(); break;
+            case FldMonkeyLaughs: fldMonkeyLaughs(); break;
+            case FldMonkeyTroop: fldMonkeyTroop(); break;
+            case FldInsectGrains: fldInsectGrains(); break;
+            case FldLaughStutter: fldLaughStutter(); break;
+            case FldBuried: fldHorrorBed(SmpBuried); break;
+            case FldOkiku: fldHorrorBed(SmpOkiku); break;
+            case FldParanormal: fldHorrorBed(SmpParanormal); break;
+            case FldCreepy: fldHorrorBed(SmpCreepy); break;
+            case FldDoorKnocks: fldDoorKnocks(); break;
+            case FldRavenNight: fldRavenNight(); break;
+            case FldRotorSync: fldRotorSync(); break;
+            case FldMotoDoppler: fldMotoDoppler(); break;
+            case FldHeliRise: fldHeliRise(); break;
+            case FldDarkImpact: fldDarkImpact(); break;
+            case FldWoodCrack: fldWoodCrack(); break;
+            case FldMetalHit: fldMetalHit(); break;
+            case FldSwooshRise: fldSwooshRise(); break;
+            case FldSlowSwooshRise: fldSlowSwooshRise(); break;
+            case FldBoingPerc: fldBoingPerc(); break;
+            case FldPagePerc: fldPagePerc(); break;
+            case FldIceSteps: fldIceSteps(); break;
+            case FldAmbience: fldAmbience(); break;
             default: break;
         }
         if (!stereoDone) { L = mono; R = mono; }
@@ -2008,6 +2068,104 @@ private:
             double target = g[(size_t) k] && ts < s16 * 0.7 ? (k % 4 == 0 ? 1.0 : 0.75) : 0.0; sm = target + (sm - target) * k1; L[i] *= sm; R[i] *= sm; }
         delayFb = 0.25; }
 
+
+    // ================= v2.2 FIELD families: Yaniv's recordings, always processed (never raw) =================
+    // play a registered recording at 'rate' (1 = original pitch & speed), from..to seconds of the recording, optionally reversed
+    std::vector<double> smp(int id, double rate, double from = 0, double len = 1e9, bool rev = false) {
+        const auto& sd = sampleSlot(id); const double ssr = sampleInfo(id).sr;
+        if (!sd.d || sd.n < 8) return std::vector<double>(at(0.05), 0.0);
+        double a = std::clamp(from * ssr, 0.0, (double) sd.n - 4), b = std::min((double) sd.n - 3, a + len * ssr), step = rate * ssr / sr;
+        size_t n = (size_t) std::max(4.0, (b - a) / step); std::vector<double> s(n);
+        for (size_t i = 0; i < n; ++i) { double q = rev ? b - i * step : a + i * step; long k = (long) q; double t = q - k;
+            auto at_ = [&](long j) { return sd.d[std::clamp(j, 0L, (long) sd.n - 1)] / 32768.0; };
+            double y0 = at_(k - 1), y1 = at_(k), y2 = at_(k + 1), y3 = at_(k + 2);   // Catmull-Rom
+            s[i] = y1 + 0.5 * t * (y2 - y0 + t * (2 * y0 - 5 * y1 + 4 * y2 - y3 + t * (3 * (y1 - y2) + y3 - y0))); }
+        fade(s, at(0.004), at(0.012)); return s; }
+    double smpLen(int id) const { return sampleSlot(id).n / sampleInfo(id).sr; }
+    // pitched recordings land on a note of the scale (nearest octave of the measured pitch); unpitched ones follow OCTAVE
+    double keyRate(int id, int deg) { double f0 = sampleInfo(id).f0; if (f0 <= 0) return om_();
+        double best = 1, bd = 1e9; for (int o = 1; o <= 7; ++o) { double f = note(deg, o) / om_(), d = std::fabs(std::log2(f / f0)); if (d < bd) { bd = d; best = f / f0; } } return best * om_(); }
+    // tile a bed recording over the whole length with long crossfades; L and R read different places (wide, alive)
+    void bed(int id, double rate, double sweepLo, double sweepHi) {
+        stereoInit(); double sl = smpLen(id) / rate, xf = std::min(1.5, sl * 0.2);
+        for (int ch = 0; ch < 2; ++ch) { std::vector<double> out(N, 0.0); double t = -rnd() * sl * 0.5 - ch * sl * 0.31;
+            while (t < total()) { auto s = smp(id, rate); size_t fx = at(xf); for (size_t i = 0; i < std::min(fx, s.size()); ++i) { double w = (double) i / fx; s[i] *= std::sin(0.5 * M_PI * w); s[s.size() - 1 - i] *= std::cos(0.5 * M_PI * (1 - w)) ; }
+                long st = (long) (t * sr); for (size_t i = 0; i < s.size(); ++i) { long j = st + (long) i; if (j >= 0 && j < (long) N) out[(size_t) j] += s[i]; }
+                t += sl - xf; }
+            SVF f; double ph = rnd() * 6;
+            for (size_t i = 0; i < N; ++i) { double x = (double) i / N, fc = sweepLo * std::pow(sweepHi / sweepLo, 0.5 + 0.5 * std::sin(2 * M_PI * x * (1 + ps()) + ph));
+                out[i] = f.low(out[i], std::min(fc, sr * 0.45), 0.8 + 1.2 * ps(), sr); }
+            (ch ? R : L) = out; }
+        for (size_t i = 0; i < N; ++i) { double l = L[i], r = R[i]; L[i] = 0.75 * l + 0.25 * r; R[i] = 0.75 * r + 0.25 * l; }   // wide but mono-safe
+    }
+    void calls(int id, int n, std::function<double()> rateFn, double revChance, double gain = 1.0) {   // scattered calls, panned
+        stereoInit(); for (int k = 0; k < n; ++k) { auto s = smp(id, rateFn(), 0, 1e9, rnd() < revChance); double d = s.size() / sr;
+            panAdd(s, startIn(std::min(d, total() * 0.9)), 0.15 + 0.7 * rnd(), gain); } }
+    void stutter(int id, double from, double len, double rate, double step, double density) {           // 1/16-ish retriggered slices of a recording
+        stereoInit(); std::vector<int> pat(16); for (auto& q : pat) q = rnd() < density; pat[0] = 1;
+        double off = from; int steps = (int) (total() / step);
+        for (int k = 0; k < steps; ++k) { if (!pat[(size_t) (k % 16)]) continue; if (k % 4 == 0) off = from + rnd() * std::max(0.0, smpLen(id) - from - len);
+            auto s = smp(id, rate * std::pow(2.0, (rnd() < 0.3 * ps() ? 12 : 0) / 12.0), off, len); fade(s, at(0.002), at(std::min(0.02, len * 0.3)));
+            panAdd(s, k * step, 0.5 + (k % 2 ? 0.25 : -0.25) * ps(), k % 4 == 0 ? 1.0 : 0.7); } }
+    void grains(int id, double perSec, double gLen, double spread) {                                    // granular cloud
+        stereoInit(); int n = (int) (total() * perSec * (0.6 + ps()));
+        for (int k = 0; k < n; ++k) { double gl = gLen * (0.5 + rnd()), from = rnd() * std::max(0.0, smpLen(id) - gl), r = om_() * std::pow(2.0, (rnd() - 0.5) * spread / 6);
+            auto s = smp(id, r, from, gl, rnd() < 0.25 * ps()); size_t h = s.size(); for (size_t i = 0; i < h; ++i) s[i] *= std::sin(M_PI * i / h);
+            panAdd(s, rnd() * std::max(0.0, total() - s.size() / sr), rnd(), 0.5); } }
+
+    void fldWolfHowl() { int n = howMany(0.4, 0.4); calls(SmpWolfHowl, n, [&] { return keyRate(SmpWolfHowl, rnd() < 0.6 ? 0 : 4) * (ps() > 0.7 && rnd() < 0.5 ? 0.5 : 1.0); }, 0.15 * ps()); reverbAmt = 0.45; delayFb = 0.3; }
+    void fldWolfPack() { stereoInit(); double r = keyRate(SmpWolves, 0); for (int c = 0; c < 2; ++c) { auto s = smp(SmpWolves, r * (c ? 1.0 + 0.004 * (1 + 4 * ps()) : 1.0)); panAdd(s, rnd() * std::max(0.0, total() - s.size() / sr), c ? 0.8 : 0.2, 0.7); }
+        reverbAmt = 0.5; delayFb = 0.25; }
+    void fldRaven() { calls(SmpRaven, howMany(1.0, 1.0), [&] { return om_() * (rnd() < 0.5 ? 1.0 : 0.94 - 0.15 * ps()); }, 0.2 * ps()); reverbAmt = 0.35; delayFb = 0.35; }
+    void fldLoonSpirit() { calls(SmpLoon, howMany(0.3, 0.3), [&] { return keyRate(SmpLoon, rndi(0, 4)); }, 0.1 * ps()); reverbAmt = 0.55; delayFb = 0.35; }
+    void fldLoonLake() { stereoInit(); double r = keyRate(SmpLoons, 0); auto s = smp(SmpLoons, r); panAdd(s, 0, 0.35, 0.8); auto t = smp(SmpLoons, r * 1.5, 2.0); panAdd(t, total() * 0.4, 0.7, 0.4 * ps());
+        reverbAmt = 0.5; delayFb = 0.3; }
+    void fldMonkeyLaughs() { stutter(SmpMonkeyLaugh, 0.5, s16 * 0.9, om_(), s16, 0.45 + 0.35 * ps()); reverbAmt = 0.15; delayFb = 0.3; }
+    void fldMonkeyTroop() { stereoInit(); int n = howMany(1.5, 2.0);
+        for (int k = 0; k < n; ++k) { int id = rnd() < 0.6 ? SmpMonkeys : SmpGoofyLaugh; double len = 0.3 + 0.9 * rnd(), from = rnd() * std::max(0.0, smpLen(id) - len);
+            auto s = smp(id, om_() * (0.85 + 0.4 * rnd()), from, len); fade(s, at(0.01), at(0.05)); panAdd(s, startIn(s.size() / sr), rnd(), 0.6); }
+        reverbAmt = 0.3; delayFb = 0.2; }
+    void fldInsectGrains() { grains(SmpInsect, 14, 0.07, 3 + 6 * ps()); reverbAmt = 0.3; delayFb = 0.2; }
+    void fldLaughStutter() { stutter(SmpGoofyLaugh, 0.0, s16 * (ps() > 0.5 ? 0.45 : 0.9), om_(), ps() > 0.5 ? s16 / 2 : s16, 0.35 + 0.35 * ps()); reverbAmt = 0.12; delayFb = 0.3; }
+    void fldHorrorBed(int id) { double r = om_() * (ps() > 0.65 ? 0.5 : 1.0); bed(id, r, 300, 9000); reverbAmt = 0.35; delayFb = 0.1;
+        if (ps() > 0.4) { auto s = smp(id, r * 0.5, rnd() * 4, 4, true); for (size_t i = 0; i < s.size(); ++i) s[i] *= 0.35 * ps(); panAdd(s, startIn(s.size() / sr), rnd(), 1.0); } }
+    void fldDoorKnocks() { stereoInit(); int hits = std::max(1, p.lengthBars);
+        for (int k = 0; k < hits; ++k) { auto s = smp(SmpDoorKnock, om_() * (0.7 + 0.3 * rnd() - 0.2 * ps())); panAdd(s, k * bar + (rnd() < 0.5 ? beat * 2 : 0), 0.5, 1.0); }
+        reverbAmt = 0.4; delayFb = 0.35; }
+    void fldRavenNight() { calls(SmpRaven, howMany(0.5, 0.5), [&] { return om_() * (0.55 + 0.15 * rnd()); }, 0.4); reverbAmt = 0.6; delayFb = 0.4; }
+    void fldRotorSync() { bed(SmpHelicopter, om_(), 200, 4000); double g = ps() > 0.5 ? s16 : s16 * 2;
+        for (size_t i = 0; i < N; ++i) { double ph = std::fmod(i / sr, g) / g, e = 0.25 + 0.75 * std::pow(std::max(0.0, std::cos(M_PI * ph)), 2.0); L[i] *= e; R[i] *= e; }
+        reverbAmt = 0.15; delayFb = 0.2; }
+    void fldMotoDoppler() { stereoInit(); int n = std::max(1, p.lengthBars / 2); for (int k = 0; k < n; ++k) { auto s = smp(SmpMotorcycle, om_() * (1 - 0.25 * ps() * rnd()));
+            std::vector<double> l(s.size()), r(s.size()); for (size_t i = 0; i < s.size(); ++i) { double x = (double) i / s.size(), pan = k % 2 ? 1 - x : x; l[i] = s[i] * std::cos(pan * M_PI / 2); r[i] = s[i] * std::sin(pan * M_PI / 2); }
+            size_t st = at(std::min(k * bar * 2, std::max(0.0, total() - s.size() / sr))); add(L, st, l); add(R, st, r); }
+        reverbAmt = 0.25; delayFb = 0.3; }
+    void fldHeliRise() { stereoInit(); double T = total(); std::vector<double> s(N, 0.0); double pos = 0; const auto& sd = sampleSlot(SmpHelicopter); double ssr = sampleInfo(SmpHelicopter).sr;
+        for (size_t i = 0; i < N && sd.d; ++i) { double x = (double) i / N, rate = om_() * (0.6 + (1.0 + 0.8 * ps()) * x * x); pos += rate * ssr / sr; if (pos >= sd.n - 2) pos = 0;
+            s[i] = sd.d[(size_t) pos] / 32768.0 * (0.05 + 0.95 * x * x * x); }
+        Biquad hp = Biquad::hp(150, sr); for (auto& v : s) v = hp(v); fade(s, at(0.01), at(0.01)); panAdd(s, 0, 0.5, 1.0); (void) T; reverbAmt = 0.1; delayFb = 0.1; }
+    void fldDarkImpact() { auto s = smp(SmpDarkImpact, om_() * (1 - 0.2 * ps())); add(mono, 0, s);
+        std::vector<double> sub(at(1.2)); double ph = 0; for (size_t i = 0; i < sub.size(); ++i) { double t = i / sr; ph += 2 * M_PI * note(0, 1) * 2 * (1 + 0.5 * std::exp(-t / 0.04)) / sr; sub[i] = std::sin(ph) * std::exp(-t / 0.35) * 0.6; }
+        fade(sub, at(0.002), at(0.05)); add(mono, 0, sub); reverbAmt = 0.3; delayFb = 0.05; }
+    void fldWoodCrack() { auto s = smp(SmpWoodCrack, om_() * (1 - 0.3 * ps()), 0.5 * rndi(0, 3), 1.0); add(mono, 0, s); reverbAmt = 0.35; delayFb = 0.2; }
+    void fldMetalHit() { auto s = smp(SmpSheath, om_() * (0.8 + 0.4 * rnd())); size_t D = (size_t) std::max(8.0, sr / note(0, 4)); std::vector<double> y(s.size() + at(1.5), 0.0);
+        for (size_t i = 0; i < y.size(); ++i) { double x = i < s.size() ? s[i] : 0; y[i] = x + (i >= D ? (0.82 + 0.12 * ps()) * y[i - D] : 0); }
+        double pk = 1e-9; for (auto v : y) pk = std::max(pk, std::fabs(v)); for (auto& v : y) v /= pk; fade(y, at(0.001), at(0.1)); add(mono, 0, y); reverbAmt = 0.35; delayFb = 0.15; }
+    void fldSwooshRise() { double T = total(); auto s = smp(SmpSwooshBoom, 4.0 / T, 0, 4.0); if (s.size() > N) s.resize(N);
+        std::vector<double> y(N, 0.0); size_t off = N - s.size(); for (size_t i = 0; i < s.size(); ++i) y[off + i] = s[i] * std::pow((double) (off + i) / N, 1.5);
+        add(mono, 0, y); reverbAmt = 0.15; delayFb = 0.1; }
+    void fldSlowSwooshRise() { double T = total(); auto s = smp(SmpSlowSwoosh, std::max(0.25, 2.0 / T) * om_(), 1.15, 2.0, true);   // reversed from the tail up to the swoosh peak if (s.size() > N) s.resize(N);
+        std::vector<double> y(N, 0.0); size_t off = N - s.size(); for (size_t i = 0; i < s.size(); ++i) y[off + i] = s[i] * std::pow((double) (off + i) / N, 2.0);
+        add(mono, 0, y); reverbAmt = 0.2; delayFb = 0.1; }
+    void fldBoingPerc() { stereoInit(); std::vector<int> pat(16), deg(16); for (int k = 0; k < 16; ++k) { pat[(size_t) k] = k % 4 == 0 || rnd() < 0.3 + 0.3 * ps(); deg[(size_t) k] = rndi(0, 5); }
+        for (int k = 0; k < (int) (total() / s16); ++k) { if (!pat[(size_t) (k % 16)]) continue;
+            auto s = smp(SmpBoing, om_() * (note(deg[(size_t) (k % 16)], 4) / note(0, 4)), 0, 0.35); fade(s, 0, at(0.05)); panAdd(s, k * s16, 0.5 + (k % 2 ? 0.2 : -0.2), k % 4 == 0 ? 1 : 0.7); }
+        reverbAmt = 0.15; delayFb = 0.25; }
+    void fldPagePerc() { stutter(SmpPage, 0.0, 0.08, om_() * 1.2, s16, 0.55 + 0.3 * ps()); reverbAmt = 0.1; delayFb = 0.15; }
+    void fldIceSteps() { stutter(SmpFootsteps, 0.0, s16 * 1.2, om_(), ps() > 0.6 ? s16 : s16 * 2, 0.6 + 0.3 * ps()); reverbAmt = 0.2; delayFb = 0.2; }
+    void fldAmbience() { bed(SmpAmbience, om_(), 500, 12000); reverbAmt = 0.3; delayFb = 0.1;
+        if (ps() > 0.5) { auto s = smp(SmpAmbience, 2.0 * om_(), rnd() * 6, 3); for (auto& v : s) v *= 0.25; panAdd(s, startIn(s.size() / sr), rnd(), 1.0); } }
+
     void lowpassAll(double fc) { Biquad b = Biquad::lp(fc, sr); for (auto& v : mono) v = b(v); }
     void smoothGate() { Biquad b = Biquad::lp(8000, sr); for (auto& v : mono) v = b(v); }
     void delayAndSpace() {
@@ -2049,7 +2207,7 @@ private:
     }
     Stereo finish() {
         // ear candy sits above kick & bass (250 Hz); risers 150 Hz; booms and sub drops keep their low end
-        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110, 120, 150 };   // per category: keep clear of kick & bass
+        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110, 120, 150, 90, 110 };   // per category: keep clear of kick & bass
         double hpf = keepsLowEnd(p.family) ? 25 : catHp[categoryOf(p.family)];
         switch (p.family) {   // sounds whose body lives low (they get the SUB/low end on purpose)
             case BullfrogBass: hpf = 80; break; case ThunderRoll: case VoidRumble: hpf = 35; break; case HeartbeatSub: hpf = 45; break;
