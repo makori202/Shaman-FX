@@ -1897,16 +1897,19 @@ private:
         delayFb = 0.3 + 0.2 * ps(); reverbAmt = 0.1;
     }
     void goaSyncSweep() {               // the classic Goa sound: hard-synced saw whose slave sweeps up and down, driven into a resonant band-pass
-        double pm = 0, psl = 0; SVF bpL, bpR; int steps = std::max(1, p.lengthBars * 2); std::vector<int> mot(4); for (auto& m : mot) m = rndi(0, 5);
-        double cyc = bar * (ps() > 0.5 ? 1.0 : 2.0), semis = 24 + 14 * ps();
+        // v2.0.1: sweep ceiling lowered (max ~+26 st), 4x oversampled sync oscillator, band-pass peak <= 2.3 kHz and a tracking low-pass:
+        // the peak of the sweep was 80% energy in 2.5-8 kHz ("harsh at the top", Yaniv). Target < 35%.
+        double pm = 0, psl = 0; SVF bpL, bpR, lpL, lpR; int steps = std::max(1, p.lengthBars * 2); std::vector<int> mot(4); for (auto& m : mot) m = rndi(0, 5);
+        double cyc = bar * (ps() > 0.5 ? 1.0 : 2.0), semis = 16 + 10 * ps(); const int OS = 4; Biquad aa1 = Biquad::lp(sr * 0.45, sr * OS), aa2 = Biquad::lp(sr * 0.45, sr * OS);
         for (size_t i = 0; i < N; ++i) { double t = i / sr, pos = (double) i / N; int st = std::min(steps - 1, (int) (t / (bar / 2)));
             double fm = note(mot[(size_t) (st % 4)], 3), sw = 0.5 - 0.5 * std::cos(2 * M_PI * t / cyc), ratio = std::pow(2.0, semis * sw / 12);
-            double dm = fm / sr; pm += dm; if (pm >= 1) { pm -= 1; psl = pm * ratio; }      // hard sync: reset the slave at every master cycle
-            psl += dm * ratio; psl -= std::floor(psl);
-            double x = 2 * psl - 1; x = std::tanh(2.2 * (x + 0.25)) - std::tanh(2.2 * 0.25);           // asymmetric drive
-            double fc = 500 + 3500 * sw;
-            double l = bpL.band(x, fc, 2 + 4 * ps(), sr), r = bpR.band(x, fc * 1.06, 2 + 4 * ps(), sr);
-            double e = std::pow(std::sin(M_PI * pos), 0.4); L[i] = (0.6 * l + 0.4 * x * 0.3) * e; R[i] = (0.6 * r + 0.4 * x * 0.3) * e; }
+            double x = 0;
+            for (int o = 0; o < OS; ++o) { double dm = fm / (sr * OS); pm += dm; if (pm >= 1) { pm -= 1; psl = pm * ratio; }   // hard sync: reset the slave every master cycle
+                psl += dm * ratio; psl -= std::floor(psl); x = aa2(aa1(2 * psl - 1)); }                       // decimate after a steep low-pass
+            x = std::tanh(1.6 * (x + 0.2)) - std::tanh(1.6 * 0.2);                                               // gentler asymmetric drive
+            double fc = 450 + 1850 * sw, q = 1.4 + 2.5 * ps(), top = 1700 + 2000 * sw;
+            double l = lpL.low(bpL.band(x, fc, q, sr) + 0.25 * x, top, 0.7, sr), r = lpR.low(bpR.band(x, fc * 1.05, q, sr) + 0.25 * x, top, 0.7, sr);
+            double e = std::pow(std::sin(M_PI * pos), 0.4); L[i] = l * e; R[i] = r * e; }
         stereoDone = true; delayFb = 0.3 + 0.2 * ps(); reverbAmt = 0.15;
     }
     void distortedSquelch() {           // saw -> 4-pole HP (low res) -> heavy drive; cutoff jumps every 1/16 (S&H): "every cutoff spot sweet"
@@ -1943,17 +1946,19 @@ private:
             mono[i] = std::tanh(3 * y) * std::pow(std::sin(M_PI * pos), 0.3); }
         delayFb = 0.25 + 0.2 * ps(); reverbAmt = 0.15;
     }
-    void psyGrowlFX() {                 // 2-op FM, index swept by a synced LFO, through moving formants and drive; HP keeps it off the bass
-        double pc = 0, pmod = 0, f = note(0, 3), rate = ps() > 0.6 ? s16 * 2 : beat; Reso r1, r2; Biquad hp = Biquad::hp(150, sr);
+    void psyGrowlFX() {                 // 2-op FM, index swept by a synced LFO, through moving formants; HP keeps it off the bass
+        // v2.0.1: was "shouting, not clean" (Yaniv): drive 2.5 -> 1.2, formant bandwidths x2 and lower F2 range, clean FM body mixed in,
+        // softer gate edges (8 ms in / 25% out), low-pass 4.5 kHz.
+        double pc = 0, pmod = 0, f = note(0, 3), rate = ps() > 0.6 ? s16 * 2 : beat; Reso r1, r2; Biquad hp = Biquad::hp(150, sr), lp = Biquad::lp(4500, sr), gs = Biquad::lp(120, sr);
         std::vector<int> gate(16); for (auto& g : gate) g = rnd() < 0.6 + 0.3 * ps();
         for (size_t i = 0; i < N; ++i) { double t = i / sr; int k = (int) (t / s16) % 16; double ts = std::fmod(t, s16);
-            double lfo = 0.5 - 0.5 * std::cos(2 * M_PI * t / rate), idx = 0.5 + (3 + 5 * ps()) * lfo;
+            double lfo = 0.5 - 0.5 * std::cos(2 * M_PI * t / rate), idx = 0.4 + (1.8 + 2.7 * ps()) * lfo;
             pmod += 2 * M_PI * f * 2 / sr; pc += 2 * M_PI * f / sr; double x = std::sin(pc + idx * std::sin(pmod));
-            if (i % 32 == 0) { r1.set(300 + 600 * lfo, 90, sr); r2.set(900 + 1400 * lfo, 120, sr); }
-            double y = hp(std::tanh(2.5 * (r1(x) + 0.7 * r2(x) + 0.2 * x)));
-            double g = gate[(size_t) k] ? std::min(1.0, ts / 0.003) * (ts < s16 * 0.85 ? 1.0 : std::max(0.0, 1 - (ts - s16 * 0.85) / (s16 * 0.15))) : 0.0;
-            mono[i] = y * g; }
-        delayFb = 0.2 + 0.2 * ps(); reverbAmt = 0.1;
+            if (i % 32 == 0) { r1.set(280 + 420 * lfo, 180, sr); r2.set(750 + 750 * lfo, 260, sr); }
+            double y = lp(hp(std::tanh(1.2 * (0.8 * r1(x) + 0.45 * r2(x) + 0.45 * x)) / std::tanh(1.2)));
+            double g = gate[(size_t) k] ? std::min(1.0, ts / 0.008) * (ts < s16 * 0.75 ? 1.0 : std::max(0.0, 1 - (ts - s16 * 0.75) / (s16 * 0.25))) : 0.0;
+            mono[i] = y * gs(g); }
+        delayFb = 0.2 + 0.2 * ps(); reverbAmt = 0.12;
     }
     void delayThrow() {                 // one hit thrown into a tempo delay whose feedback climbs toward self-oscillation, with wow and HP/LP in the loop
         std::vector<double> src(at(0.25)); double ph = 0, f = note(rndi(0, 6), 4); int kind = rndi(0, 2);
