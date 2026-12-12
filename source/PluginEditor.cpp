@@ -131,9 +131,9 @@ void DragButton::mouseDrag(const MouseEvent& e) {
 
 // ------------------------------------------------------------------ list models
 static const int kFav = 99;
-static const std::vector<int>& catOrder() { static const std::vector<int> o = { shamanfx::CatEarCandy, shamanfx::CatVoices, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatAnimals, shamanfx::CatForest,
+static const std::vector<int>& catOrder() { static const std::vector<int> o = { shamanfx::CatEarCandy, shamanfx::CatClassics, shamanfx::CatVoices, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatAnimals, shamanfx::CatForest,
     shamanfx::CatRain, shamanfx::CatOcean, shamanfx::CatTribal, shamanfx::CatIndia, shamanfx::CatSciFi, shamanfx::CatArps, shamanfx::CatAtmos, shamanfx::CatPerc,
-    shamanfx::CatRisers, shamanfx::CatImpacts, shamanfx::CatDowns, kFav }; return o; }
+    shamanfx::CatZaps, shamanfx::CatRisers, shamanfx::CatImpacts, shamanfx::CatDowns, kFav }; return o; }
 static void rowBg(Graphics& g, int w, int h, bool sel) {
     if (sel) { g.setColour(panelHi.brighter(0.08f)); g.fillRect(0, 0, w, h); g.setColour(gold); g.fillRect(0, 3, 2, h - 6); } }
 struct Panel::CategoryModel : public ListBoxModel {
@@ -245,7 +245,7 @@ Panel::Panel(ShamanFXProcessor& p)
     emblem = ImageCache::getFromMemory(BinaryData::emblem_png, BinaryData::emblem_pngSize);
     famModel = std::make_unique<FamilyModel>(*this); preModel = std::make_unique<PresetModel>(*this);
     familyList.setModel(famModel.get()); presetList.setModel(preModel.get());
-    catModel = std::make_unique<CategoryModel>(*this); categoryList.setModel(catModel.get()); categoryList.setRowHeight(18);
+    catModel = std::make_unique<CategoryModel>(*this); categoryList.setModel(catModel.get()); categoryList.setRowHeight(16);
     familyList.setRowHeight(22); presetList.setRowHeight(22);
     for (auto* c : std::initializer_list<Component*> { &categoryList, &familyList, &presetList, &search, &random, &showHidden, &octBox, &keyBox, &scaleBox, &lengthBox,
                                                       &psych, &tone, &space, &volume, &cutoff, &res, &drive, &lfoDepth, &envAmt, &envDecay, &width,

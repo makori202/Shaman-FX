@@ -12,6 +12,9 @@ Every sound is synthesised (no samples), in the key of your track and synced to 
   Downlifter, Boom Impact, Sub Drop, Crash Impact). Risers end exactly at the end of their length.
 - **VOICES** (v1.6): 10 families x 8 = 80 sung presets, formant-synthesised (glottal pulse + 4 vowel formants): Choir Aah, Choir Phrygian (i - bII - i),
   Dark Ooh, Dark Cluster, Tribe Chant, Monk Om, Call & Response, Overtone Drone, Overtone Melody, Reverse Ghost. Filtered below 110 Hz.
+- **v2.0 sounds**: ZAPS (Zap Shot, Zap Snare, Zap Roll fill, Zap Rhythm) and PSY CLASSICS (Goa Sync Sweep, Distorted Squelch, S&H Crawler,
+  Vowel Talker, Psy Growl FX, Delay Throw, Ring Crystals, Reverse Tonal Hit), Voices + Overtone Riser and Gated Choir: 14 families x 8 = 112 presets.
+  Overtone singing retuned to the acoustics research (focus 1-2 kHz, ~20 Hz bandwidth, second focus ~3 kHz). Total 1342 presets.
 - **SHAPE** (v2.0, live): Cytomic-style TPT state-variable filter (LP12/LP24/BP/HP/Notch), cutoff, resonance, drive, tempo-synced LFO
   (6 shapes) and per-note envelope on cutoff, width, reverse. Defaults are a bit-exact bypass. DRAG TO ABLETON exports with SHAPE applied.
 - **Browser** (v2.0): search, random, counts. **UI screenshots** are rendered on every CI build (artifact SHAMAN-FX-Screenshots).

@@ -39,10 +39,15 @@ enum Family { Bubbles, Lasers, AlienTalk, AcidSquiggle, PhaserDrone, Glitch, UFO
               NoiseDown, SawFall, SubBomb, LaserFall, ShepardFall, TapeStop, FilterClose, SpiralDown, WindDown, DropTail,   // Downlifters
               // --- v1.6 (append only)
               ChoirAah, ChoirPhrygian, DarkOoh, DarkCluster, TribeChant, MonkOm, CallResponse, OvertoneDrone, OvertoneMelody, ReverseGhost,   // Voices
+              // --- v2.0 (append only)
+              OvertoneRiser, GatedChoir,   // Voices
+              ZapShot, ZapSnare, ZapRoll, ZapRhythm,   // Zaps
+              GoaSyncSweep, DistortedSquelch, SHCrawler, VowelTalker, PsyGrowlFX, DelayThrow, RingCrystals, ReverseTonalHit,   // Psy Classics
               NumFamilies };
-constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah;
-enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, NumCategories };
+constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah, FirstV20 = OvertoneRiser;
+enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, CatZaps, CatClassics, NumCategories };
 inline int categoryOf(int f) {
+    if (f >= FirstV20) { if (f < ZapShot) return CatVoices; if (f < GoaSyncSweep) return CatZaps; return CatClassics; }
     if (f >= FirstV16) return CatVoices;
     if (f >= FirstV15) { if (f < HighpassWash) return CatAnimals; if (f < PsyImpact) return CatRisers; if (f < NoiseDown) return CatImpacts; return CatDowns; }
     if (f >= FirstV14) return CatAnimals;
@@ -55,7 +60,7 @@ inline int categoryOf(int f) {
     if (f >= FirstTransition) return CatRisers; return CatEarCandy; }
 inline const char* categoryName(int c) {
     static const char* n[] = { "Ear Candy", "Risers", "Dark", "Jungle", "Tribal", "Sci-Fi", "Arps & Stabs", "Atmos", "Psy Perc",
-                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals", "Impacts", "Downlifters", "Voices" }; return n[c]; }
+                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals", "Impacts", "Downlifters", "Voices", "Zaps", "Psy Classics" }; return n[c]; }
 inline bool isTransition(int f) { int c = categoryOf(f); return c == CatRisers || c == CatImpacts || c == CatDowns; }
 inline bool isRiser(int f) { return categoryOf(f) == CatRisers; }
 inline bool isDark(int f) { return categoryOf(f) == CatDark; }
@@ -71,7 +76,9 @@ inline const char* familyName(int f) {
                                "Tree Frogs", "Monkey Calls", "Howler Roar", "Tropical Birds", "Parrot Squawk", "Cicadas", "Insect Swarm", "Bamboo Marimba", "Liana Creak", "Seed Pod Shaker", "Jungle Drums Far", "Bullfrog Bass", "Owl Hoot", "Wolf Howl", "Woodpecker", "Branch Snaps", "Leaf Rustle", "Crow Caw", "Fire Crackle", "Mushroom Pulse", "Light Drizzle", "Heavy Downpour", "Thunder Roll", "Roof Drips", "Cave Drips", "Stream", "Waterfall", "Rain on Leaves", "Dark Choir", "Demon Whisper", "Heartbeat Sub", "Dungeon Drone", "Chains & Metal", "Void Rumble", "Haunted Music Box", "Crypt Bells", "Breath Rasp", "Coffin Creak", "Whale Song", "Dolphin Clicks", "Deep Bubbles", "Hull Groans", "Jellyfish", "Deep Current", "Tanpura Drone", "Sitar Bends", "Temple Bells", "Conch Shell", "Harmonium", "Bansuri",
                                "Seagulls", "Eagle Cry", "Hawk Screech", "Raven Croak", "Songbird", "Cuckoo", "Dove Coo", "Peacock", "Flock Takeoff", "Kookaburra", "Elephant Trumpet", "Lion Roar", "Hyena Laugh", "Wolf Pack", "Gibbons", "Chimp Screams", "Snake Rattle", "Bat Swarm",
                                "Baboon Barks", "Macaque Chatter", "Capuchin Squeaks", "Orangutan Call", "Monkey Troop", "Spider Monkey", "Highpass Wash", "Octave Stack", "Acid Riser", "Tribal Build", "Gate Riser", "Laser Riser", "Choir Riser", "Shepard Riser", "Phaser Riser", "Granular Riser", "Sub Riser", "Tension Drone", "Helicopter Riser", "Clap Build", "Reverse Hit", "Psy Impact", "Metal Slam", "Thunder Impact", "Glitch Hit", "Cinematic Boom", "Zap Impact", "Big Gong", "Clap Explosion", "Water Splash", "Kick Hit", "Whoosh", "Shout Hit", "Noise Down", "Saw Fall", "Sub Bomb", "Laser Fall", "Shepard Fall", "Tape Stop", "Filter Close", "Spiral Down", "Wind Down", "Drop Tail",
-                               "Choir Aah", "Choir Phrygian", "Dark Ooh", "Dark Cluster", "Tribe Chant", "Monk Om", "Call & Response", "Overtone Drone", "Overtone Melody", "Reverse Ghost" };
+                               "Choir Aah", "Choir Phrygian", "Dark Ooh", "Dark Cluster", "Tribe Chant", "Monk Om", "Call & Response", "Overtone Drone", "Overtone Melody", "Reverse Ghost",
+                               "Overtone Riser", "Gated Choir", "Zap Shot", "Zap Snare", "Zap Roll", "Zap Rhythm",
+                               "Goa Sync Sweep", "Distorted Squelch", "S&H Crawler", "Vowel Talker", "Psy Growl FX", "Delay Throw", "Ring Crystals", "Reverse Tonal Hit" };
     return n[f];
 }
 enum Scale { Minor, Phrygian, PhrygianDominant, HarmonicMinor, Dorian, Locrian, HungarianMinor, MinorPentatonic, NumScales };
@@ -270,6 +277,20 @@ public:
             case OvertoneDrone: overtoneDrone(); break;
             case OvertoneMelody: overtoneMelody(); break;
             case ReverseGhost: reverseGhost(); break;
+            case OvertoneRiser: overtoneRiser(); break;
+            case GatedChoir: gatedChoir(); break;
+            case ZapShot: zapShot(); break;
+            case ZapSnare: zapSnare(); break;
+            case ZapRoll: zapRoll(); break;
+            case ZapRhythm: zapRhythm(); break;
+            case GoaSyncSweep: goaSyncSweep(); break;
+            case DistortedSquelch: distortedSquelch(); break;
+            case SHCrawler: shCrawler(); break;
+            case VowelTalker: vowelTalker(); break;
+            case PsyGrowlFX: psyGrowlFX(); break;
+            case DelayThrow: delayThrow(); break;
+            case RingCrystals: ringCrystals(); break;
+            case ReverseTonalHit: reverseTonalHit(); break;
             default: break;
         }
         if (!stereoDone) { L = mono; R = mono; }
@@ -1725,7 +1746,8 @@ private:
             if (i % 32 == 0) { Vowel v = vw(t); for (int k = 0; k < 4; ++k) r[k].set(v.f[k] * (1 + 0.04 * p.tone - 0.02), v.bw[k], sr); }
             jw = 0.9995 * jw + 0.0005 * noise() * 30; double f = std::max(20.0, f0(t) * (1 + jitter * jw));
             ph += f / sr; if (ph >= 1) ph -= 1;
-            double gl = ph < 0.6 ? 0.5 * (1 - std::cos(M_PI * ph / 0.6)) : std::cos(M_PI * (ph - 0.6) / 0.8);   // Rosenberg glottal pulse
+            const double ro = 0.6 * openQ;                 // Rosenberg glottal pulse; openQ < 1 = longer closed phase
+            double gl = ph < ro ? 0.5 * (1 - std::cos(M_PI * ph / ro)) : ph < openQ ? std::cos(0.5 * M_PI * (ph - ro) / (openQ - ro)) : 0.0;
             double d = (gl - prev) * sr / (3 * f); prev = gl;
             double src = d + breath * noise(), y = 0; for (int k = 0; k < 4; ++k) y += g[k] * r[k](src);
             s[i] = y * amp(t); pk = std::max(pk, std::fabs(s[i])); }
@@ -1805,17 +1827,18 @@ private:
         reverbAmt = 0.3; delayFb = 0.25; }
     // overtone (throat) singing: a low drone with one very narrow formant that picks out single harmonics
     std::vector<double> overtone(double f, std::function<double(double)> harm, double phs) {
-        static const double g[] = { 0.4, 2.5, 0.15, 0.08 }; double T = total();
+        static const double g[] = { 0.4, 2.5, 0.35, 0.08 }; double T = total();   // focus 1-2.2 kHz at ~20 Hz bandwidth + a second focus near 3 kHz
         auto f0 = [&](double t) { return f * (1 + 0.003 * std::sin(2 * M_PI * 0.3 * t + phs)); };
-        auto vw = [&](double t) { Vowel v; double h = f * harm(t); double fs[4] = { 500, h, 2600, 3500 }, bws[4] = { 150, 22, 200, 250 };
+        auto vw = [&](double t) { Vowel v; double h = f * harm(t); double fs[4] = { 500, h, 3000 + 150 * std::sin(0.3 * t + phs), 3900 }, bws[4] = { 150, 20, 70, 250 };
             for (int k = 0; k < 4; ++k) { v.f[k] = fs[k]; v.bw[k] = bws[k]; } return v; };
         auto a = [&](double t) { return swell(t / T, 0.12, 0.2); };
-        return sing(T, f0, vw, a, 0.02, 0.002, g); }
+        double oq = openQ; openQ = 0.7;                  // longer closed phase = brighter source (Levin & Edgerton)
+        auto out = sing(T, f0, vw, a, 0.02, 0.002, g); openQ = oq; return out; }
     void overtoneDrone() { stereoInit(); double f = note(0, ps() > 0.6 ? 1 : 2) * (ps() > 0.6 ? 2 : 1), cyc = bar * (ps() > 0.5 ? 1 : 2);
-        int lo = 6 + rndi(0, 2), span = 3 + (int)(3 * ps());
+        double base = note(0, 2); int lo = 11 + rndi(0, 3), span = 4 + (int)(5 * ps()); f = base;   // whistle lands at ~1-2 kHz
         auto s = overtone(f, [&](double t) { return lo + span * (0.5 - 0.5 * std::cos(2 * M_PI * t / cyc)); }, 0);
         panAdd(s, 0, 0.5, 1.0); reverbAmt = 0.35; delayFb = 0.1; }
-    void overtoneMelody() { stereoInit(); static const int hs[] = { 6, 8, 9, 10, 12 }; std::vector<int> seq(8); for (auto& h : seq) h = hs[rndi(0, 4)];
+    void overtoneMelody() { stereoInit(); static const int hs[] = { 12, 15, 16, 18, 20 }; std::vector<int> seq(8); for (auto& h : seq) h = hs[rndi(0, 4)];
         double step = beat * (ps() > 0.6 ? 1 : 2), f = note(0, 2);
         auto hm = [&](double off) { return [=](double t) { return (double)seq[(int)((t + off) / step) % 8]; }; };   // one harmonic per step
         panAdd(overtone(f, hm(0), 0), 0, 0.2, 0.7); panAdd(overtone(f * 1.004, hm(beat), 2), 0, 0.8, 0.7);
@@ -1831,6 +1854,154 @@ private:
             for (size_t i = 0; i < s.size(); ++i) { double x = (double)i / s.size(); s[i] *= x * x; }
             panAdd(s, 0, 0.15 + 0.7 * v / 3.0, 0.25); }
         reverbAmt = 0.05; delayFb = 0.0; }
+
+
+    // ================= v2.0 families (canon research: zaps, Goa sync sweeps, squelch, S&H, vowel talk, growl FX, delay throws) =================
+    static double softClip(double x) { return std::tanh(x); }
+    // one zap: sine with an exponential pitch dive + a tiny noise click, hard-ish clipped (canon: 3 kHz -> 80 Hz in 30-120 ms)
+    std::vector<double> zap(double fStart, double fEnd, double dur, double click, double drive) {
+        std::vector<double> s(at(dur)); double ph = 0, tau = dur / 4.5; Biquad hp = Biquad::hp(std::min(sr * 0.4, 3000.0), sr);
+        for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, f = fEnd + (fStart - fEnd) * std::exp(-t / tau); ph += 2 * M_PI * f / sr;
+            double e = std::exp(-t / (dur * 0.45)), c = click * hp(noise()) * std::exp(-t / 0.004);
+            s[i] = softClip(drive * (std::sin(ph) * e + c)) / softClip(drive); }
+        fade(s, at(0.0005), at(0.006)); return s; }
+    void zapShot() {
+        double f0 = note(rndi(9, 13), 6) * (1.2 + 0.6 * rnd()), f1 = note(0, 2) * (0.8 + 0.4 * rnd()), d = 0.06 + 0.07 * rnd();
+        add(mono, 0, zap(f0, f1, d, 0.35, 1.5 + 2.5 * ps()));
+        if (ps() > 0.45) add(mono, at(s16 * (rnd() < 0.5 ? 3 : 2)), zap(f0 * 1.5, f1 * 2, d * 0.7, 0.25, 2.0), 0.6);
+        delayFb = 0.35 + 0.3 * ps(); reverbAmt = 0.15;
+    }
+    std::vector<double> zapSnareHit(double fz, double gain) {
+        double d = 0.22; std::vector<double> s(at(d)); auto z = zap(fz, 180 * om_(), 0.05, 0.2, 2.0);
+        SVF body, air; for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, n = noise();
+            s[i] = (i < z.size() ? 0.8 * z[i] : 0) + 0.7 * body.band(n, 210 * om_(), 1.4, sr) * std::exp(-t / 0.07) + 0.35 * air.band(n, std::min(sr * 0.4, 6500.0), 1.0, sr) * std::exp(-t / 0.05); }
+        for (auto& v : s) v = softClip(1.6 * v) * gain; fade(s, at(0.0005), at(0.01)); return s; }
+    void zapSnare() {
+        add(mono, 0, zapSnareHit(note(rndi(7, 11), 5) * 1.6, 1.0));
+        if (ps() > 0.5) add(mono, at(beat * (rnd() < 0.5 ? 0.75 : 1.5)), zapSnareHit(note(rndi(7, 11), 5) * 2, 0.55));
+        delayFb = 0.2 + 0.2 * ps(); reverbAmt = 0.3;
+    }
+    void zapRoll() {                    // a fill that speeds up 1/8 -> 1/16 -> 1/32, rising in pitch and level, landing on the end (= the downbeat)
+        double T = total(), t = 0; double base = note(rndi(5, 9), 5) * 1.5;
+        while (t < T - 0.02) { double x = t / T, stepLen = x < 0.5 ? beat / 2 : x < 0.8 ? beat / 4 : beat / 8;
+            double f = base * std::pow(2.0, (1.0 + ps()) * x * x), g = 0.25 + 0.75 * std::pow(x, 1.3);
+            auto h = zapSnareHit(f, g); if (t + h.size() / sr > T) h.resize((size_t) ((T - t) * sr)); fade(h, 0, at(0.004));
+            add(mono, at(t), h); t += stepLen; }
+        delayFb = 0.05; reverbAmt = 0.15;
+    }
+    void zapRhythm() {                  // a 1-bar zap groove for the kick + bass moments
+        std::vector<int> pat(16); for (int k = 0; k < 16; ++k) pat[(size_t) k] = (k % 4 == 2 || rnd() < 0.18 + 0.3 * ps()) ? 1 : 0;
+        std::vector<double> tune(16); for (auto& f : tune) f = note(rndi(4, 11), 5) * (1 + rnd());
+        for (int k = 0; k < p.lengthBars * 16; ++k) { if (!pat[(size_t) (k % 16)]) continue;
+            add(mono, at(k * s16), zap(tune[(size_t) (k % 16)], note(0, 3), 0.04 + 0.04 * rnd(), 0.2, 2.5), k % 4 == 2 ? 1.0 : 0.7); }
+        delayFb = 0.3 + 0.2 * ps(); reverbAmt = 0.1;
+    }
+    void goaSyncSweep() {               // the classic Goa sound: hard-synced saw whose slave sweeps up and down, driven into a resonant band-pass
+        double pm = 0, psl = 0; SVF bpL, bpR; int steps = std::max(1, p.lengthBars * 2); std::vector<int> mot(4); for (auto& m : mot) m = rndi(0, 5);
+        double cyc = bar * (ps() > 0.5 ? 1.0 : 2.0), semis = 24 + 14 * ps();
+        for (size_t i = 0; i < N; ++i) { double t = i / sr, pos = (double) i / N; int st = std::min(steps - 1, (int) (t / (bar / 2)));
+            double fm = note(mot[(size_t) (st % 4)], 3), sw = 0.5 - 0.5 * std::cos(2 * M_PI * t / cyc), ratio = std::pow(2.0, semis * sw / 12);
+            double dm = fm / sr; pm += dm; if (pm >= 1) { pm -= 1; psl = pm * ratio; }      // hard sync: reset the slave at every master cycle
+            psl += dm * ratio; psl -= std::floor(psl);
+            double x = 2 * psl - 1; x = std::tanh(2.2 * (x + 0.25)) - std::tanh(2.2 * 0.25);           // asymmetric drive
+            double fc = 500 + 3500 * sw;
+            double l = bpL.band(x, fc, 2 + 4 * ps(), sr), r = bpR.band(x, fc * 1.06, 2 + 4 * ps(), sr);
+            double e = std::pow(std::sin(M_PI * pos), 0.4); L[i] = (0.6 * l + 0.4 * x * 0.3) * e; R[i] = (0.6 * r + 0.4 * x * 0.3) * e; }
+        stereoDone = true; delayFb = 0.3 + 0.2 * ps(); reverbAmt = 0.15;
+    }
+    void distortedSquelch() {           // saw -> 4-pole HP (low res) -> heavy drive; cutoff jumps every 1/16 (S&H): "every cutoff spot sweet"
+        SVF h1, h2; double ph = 0; std::vector<double> cut(16), on(16); std::vector<int> deg(16);
+        for (int k = 0; k < 16; ++k) { cut[(size_t) k] = 200 * std::pow(12.0, rnd()); on[(size_t) k] = rnd() < 0.55 + 0.35 * ps(); deg[(size_t) k] = rnd() < 0.7 ? 0 : rndi(1, 5); }
+        double drive = 4 + 8 * ps(); Biquad lp = Biquad::lp(7000, sr), sm = Biquad::lp(60, sr);
+        for (size_t i = 0; i < N; ++i) { double t = i / sr; int k = (int) (t / s16) % 16; double ts = std::fmod(t, s16);
+            double f = note(deg[(size_t) k], 3), fc = sm(cut[(size_t) k]);
+            double x = blepSaw(ph, f, sr); double hp1 = x - h1.low(x, fc, 0.7, sr); double hp2 = hp1 - h2.low(hp1, fc, 0.9, sr);
+            double g = on[(size_t) k] ? std::min(1.0, ts / 0.002) * std::exp(-ts / (0.06 + 0.08 * ps())) : 0.0;
+            mono[i] = lp(std::tanh(drive * hp2) * g); }
+        delayFb = 0.25 + 0.2 * ps(); reverbAmt = 0.1;
+    }
+    void shCrawler() {                  // sample & hold on pitch, quantised to the scale with octave jumps, short glide, resonant LP following
+        double rate = ps() > 0.6 ? s16 / 2 : s16, ph = 0, f = note(0, 4), target = f, glide = std::exp(-1 / ((0.005 + 0.02 * rnd()) * sr)); SVF lpL, lpR;
+        for (size_t i = 0; i < N; ++i) { double t = i / sr, pos = (double) i / N;
+            if (i % std::max<size_t>(1, at(rate)) == 0) target = note(rndi(0, 6), 4 + (rnd() < 0.25 + 0.2 * ps() ? 1 : 0));
+            f = target + (f - target) * glide; ph += f / sr; ph -= std::floor(ph);
+            double tri = ph < 0.5 ? 4 * ph - 1 : 3 - 4 * ph, x = 0.7 * tri + 0.3 * std::sin(2 * M_PI * ph * 2);
+            double e = std::pow(std::sin(M_PI * pos), 0.3), side = (int) (t / rate) % 2 ? 0.25 : 0.75;
+            double y = lpL.low(x, f * 3, 2 + 3 * ps(), sr), z = lpR.low(x, f * 3.3, 2 + 3 * ps(), sr);
+            L[i] = y * e * std::cos(side * M_PI / 2) * 1.4; R[i] = z * e * std::sin(side * M_PI / 2) * 1.4; }
+        stereoDone = true; delayFb = 0.35 + 0.2 * ps(); reverbAmt = 0.1;
+    }
+    void vowelTalker() {                // a bright saw through the 4-formant vowel bank, morphing a-e-i-o-u on 1/8 or 1/16 steps: musical "yoi-yoi", not a robot
+        Reso r[4]; double ph = 0, f = note(0, 3), sub = ps() > 0.55 ? s16 : s16 * 2; std::vector<int> seq(8); for (auto& v : seq) v = rndi(0, 4);
+        std::vector<int> deg(4); for (auto& d : deg) d = rndi(0, 4); double bwScale = 1.0 - 0.5 * ps();
+        for (size_t i = 0; i < N; ++i) { double t = i / sr, pos = (double) i / N; int k = (int) (t / sub);
+            double fx = std::fmod(t, sub) / sub, target = note(deg[(size_t) ((int) (t / beat) % 4)], 3); f += (target - f) * 0.0015;
+            if (i % 32 == 0) { Vowel v = mixV(seq[(size_t) (k % 8)], seq[(size_t) ((k + 1) % 8)], std::pow(fx, 2.5));
+                for (int q = 0; q < 4; ++q) r[q].set(v.f[q], v.bw[q] * bwScale, sr); }
+            double x = blepSaw(ph, f * (1 + 0.006 * std::sin(2 * M_PI * 5.5 * t)), sr), y = 0; static const double gg[] = { 1.0, 0.7, 0.35, 0.2 };
+            for (int q = 0; q < 4; ++q) y += gg[q] * r[q](x);
+            mono[i] = std::tanh(3 * y) * std::pow(std::sin(M_PI * pos), 0.3); }
+        delayFb = 0.25 + 0.2 * ps(); reverbAmt = 0.15;
+    }
+    void psyGrowlFX() {                 // 2-op FM, index swept by a synced LFO, through moving formants and drive; HP keeps it off the bass
+        double pc = 0, pmod = 0, f = note(0, 3), rate = ps() > 0.6 ? s16 * 2 : beat; Reso r1, r2; Biquad hp = Biquad::hp(150, sr);
+        std::vector<int> gate(16); for (auto& g : gate) g = rnd() < 0.6 + 0.3 * ps();
+        for (size_t i = 0; i < N; ++i) { double t = i / sr; int k = (int) (t / s16) % 16; double ts = std::fmod(t, s16);
+            double lfo = 0.5 - 0.5 * std::cos(2 * M_PI * t / rate), idx = 0.5 + (3 + 5 * ps()) * lfo;
+            pmod += 2 * M_PI * f * 2 / sr; pc += 2 * M_PI * f / sr; double x = std::sin(pc + idx * std::sin(pmod));
+            if (i % 32 == 0) { r1.set(300 + 600 * lfo, 90, sr); r2.set(900 + 1400 * lfo, 120, sr); }
+            double y = hp(std::tanh(2.5 * (r1(x) + 0.7 * r2(x) + 0.2 * x)));
+            double g = gate[(size_t) k] ? std::min(1.0, ts / 0.003) * (ts < s16 * 0.85 ? 1.0 : std::max(0.0, 1 - (ts - s16 * 0.85) / (s16 * 0.15))) : 0.0;
+            mono[i] = y * g; }
+        delayFb = 0.2 + 0.2 * ps(); reverbAmt = 0.1;
+    }
+    void delayThrow() {                 // one hit thrown into a tempo delay whose feedback climbs toward self-oscillation, with wow and HP/LP in the loop
+        std::vector<double> src(at(0.25)); double ph = 0, f = note(rndi(0, 6), 4); int kind = rndi(0, 2);
+        for (size_t i = 0; i < src.size(); ++i) { double t = i / sr; ph += 2 * M_PI * f * (kind == 1 ? 1 + 2 * std::exp(-t / 0.02) : 1) / sr;
+            src[i] = (kind == 0 ? std::sin(ph + 2 * std::sin(ph * 3.5) * std::exp(-t / 0.05)) : kind == 1 ? std::sin(ph) : blepSaw(ph, f, sr) * 0.6) * std::exp(-t / 0.07); }
+        fade(src, at(0.001), at(0.02));
+        size_t D = at(beat * (rnd() < 0.5 ? 0.75 : 0.5)); std::vector<double> dl(D * 2 + 8, 0.0), dr(D * 2 + 8, 0.0); size_t w = 0;
+        Biquad hpL = Biquad::hp(300, sr), hpR = Biquad::hp(300, sr), lpL = Biquad::lp(4500, sr), lpR = Biquad::lp(4500, sr); double fbMax = 1.05 + 0.15 * ps();   // tanh in the loop keeps self-oscillation bounded
+        for (size_t i = 0; i < N; ++i) { double t = i / sr, pos = (double) i / N, x = i < src.size() ? src[i] : 0;
+            double wow = 1 + 0.004 * std::sin(2 * M_PI * 0.7 * t), rd = (double) D * wow; double rp = (double) w - rd; while (rp < 0) rp += (double) dl.size();
+            size_t a0 = (size_t) rp % dl.size(), a1 = (a0 + 1) % dl.size(); double fr = rp - std::floor(rp);
+            double ol = dl[a0] * (1 - fr) + dl[a1] * fr, orr = dr[a0] * (1 - fr) + dr[a1] * fr, fb = 0.75 + (fbMax - 0.75) * pos;
+            dl[w] = x + std::tanh(lpR(hpR(orr)) * fb); dr[w] = std::tanh(lpL(hpL(ol)) * fb); w = (w + 1) % dl.size();
+            L[i] = 0.6 * x + ol; R[i] = 0.6 * x + orr; }
+        stereoDone = true; delayFb = 0.0; reverbAmt = 0.15;
+    }
+    void ringCrystals() {               // two sines drifting down independently, ring-modulated, sparse, into a big space
+        int n = howMany(1.5, 2.5);
+        for (int c = 0; c < n; ++c) { double d = 0.4 + 0.8 * rnd(), t0 = startIn(d), fa = note(rndi(0, 9), 5), fb = note(rndi(0, 9), 5) * 1.5, da = 1 + 2 * rnd(), db = 1 + 2 * rnd();
+            std::vector<double> s(at(d)); double pa = 0, pb = 0;
+            for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, x = t / d; pa += 2 * M_PI * fa * std::pow(2.0, -da * x / 12) / sr; pb += 2 * M_PI * fb * std::pow(2.0, -db * x / 12) / sr;
+                s[i] = std::sin(pa) * std::sin(pb) * std::exp(-t / (d * 0.35)) * std::min(1.0, t / 0.002); }
+            fade(s, 0, at(0.01)); panAdd(s, t0, rnd(), 0.6); }
+        stereoDone = true; delayFb = 0.35; reverbAmt = 0.5;
+    }
+    void reverseTonalHit() {            // a pluck, bell or choir stab with a long reverb, reversed: swells into the downbeat at the end
+        stereoInit(); double T = total(); int kind = rndi(0, 2); double f = note(rndi(0, 4), 4) * (ps() > 0.7 ? 0.5 : 1.0);
+        for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N, 0.0); double ph = 0, ph2 = 0; SVF lp;
+            for (size_t i = 0; i < std::min(N, at(1.2)); ++i) { double t = i / sr, e = std::exp(-t / 0.25), x;
+                if (kind == 0) { x = lp.low(blepSaw(ph, f * (ch ? 1.003 : 0.997), sr), 300 + 6000 * std::exp(-t / 0.08), 2, sr); }
+                else if (kind == 1) { ph += 2 * M_PI * f / sr; ph2 += 2 * M_PI * f * 3.5 / sr; x = std::sin(ph + 2.5 * std::exp(-t / 0.15) * std::sin(ph2)); }
+                else { x = 0; for (int v = 0; v < 3; ++v) { static const double iv[] = { 1, 1.189, 1.498 }; x += std::sin(2 * M_PI * f * iv[v] * t * (1 + 0.003 * v)) + 0.3 * std::sin(4 * M_PI * f * iv[v] * t); } x *= 0.35; }
+                s[i] = x * e; }
+            reverb(s, 0.8, 1.4 + 0.3 * ch); std::reverse(s.begin(), s.end());
+            for (size_t i = 0; i < N; ++i) { double x = (double) i / N; s[i] *= x * x; (ch ? R : L)[i] += s[i]; } }
+        (void) T; delayFb = 0.0; reverbAmt = 0.05;
+    }
+    void overtoneRiser() {              // overtone singing whose whistle climbs harmonic 8 -> 24 over the length (riser)
+        stereoInit(); double f = note(0, 2), T = total();
+        auto s = overtone(f, [&](double t) { double x = t / T; return 8 + 16 * std::pow(x, 1.4); }, 0);
+        for (size_t i = 0; i < s.size(); ++i) { double x = (double) i / s.size(); s[i] *= 0.2 + 0.8 * x * x; }
+        panAdd(s, 0, 0.5, 1.0); reverbAmt = 0.35; delayFb = 0.1; }
+    void gatedChoir() {                 // the open choir through an accented 1/16 trance gate (2-5 ms smooth edges)
+        voxChoir(false); std::vector<int> g(16); for (int k = 0; k < 16; ++k) g[(size_t) k] = k % 4 == 0 || rnd() < 0.45 + 0.35 * ps();
+        double sm = 0, k1 = std::exp(-1 / (0.003 * sr));
+        for (size_t i = 0; i < N; ++i) { double t = i / sr; int k = (int) (t / s16) % 16; double ts = std::fmod(t, s16);
+            double target = g[(size_t) k] && ts < s16 * 0.7 ? (k % 4 == 0 ? 1.0 : 0.75) : 0.0; sm = target + (sm - target) * k1; L[i] *= sm; R[i] *= sm; }
+        delayFb = 0.25; }
 
     void lowpassAll(double fc) { Biquad b = Biquad::lp(fc, sr); for (auto& v : mono) v = b(v); }
     void smoothGate() { Biquad b = Biquad::lp(8000, sr); for (auto& v : mono) v = b(v); }
@@ -1873,7 +2044,7 @@ private:
     }
     Stereo finish() {
         // ear candy sits above kick & bass (250 Hz); risers 150 Hz; booms and sub drops keep their low end
-        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110 };   // per category: keep clear of kick & bass
+        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110, 120, 150 };   // per category: keep clear of kick & bass
         double hpf = keepsLowEnd(p.family) ? 25 : catHp[categoryOf(p.family)];
         switch (p.family) {   // sounds whose body lives low (they get the SUB/low end on purpose)
             case BullfrogBass: hpf = 80; break; case ThunderRoll: case VoidRumble: hpf = 35; break; case HeartbeatSub: hpf = 45; break;
@@ -1896,6 +2067,6 @@ private:
         return o;
     }
     double sr; SoundParams p; std::mt19937 rng; double beat = 0.41, bar = 1.65, s16 = 0.1; size_t N = 0;
-    std::vector<double> mono, L, R; bool stereoDone = false; double delayFb = 0.3, reverbAmt = 0.0;
+    std::vector<double> mono, L, R; bool stereoDone = false; double delayFb = 0.3, reverbAmt = 0.0, openQ = 1.0;
 };
 } // namespace shamanfx
