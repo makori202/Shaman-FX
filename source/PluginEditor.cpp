@@ -270,7 +270,7 @@ Panel::Panel(ShamanFXProcessor& p)
     familyList.setRowHeight(22); presetList.setRowHeight(22);
     for (auto* c : std::initializer_list<Component*> { &categoryList, &familyList, &presetList, &search, &random, &showHidden, &octBox, &keyBox, &scaleBox, &lengthBox,
                                                       &psych, &tone, &space, &volume, &cutoff, &res, &drive, &lfoDepth, &envAmt, &envDecay, &width,
-                                                      &ftypeBox, &lfoRateBox, &lfoShapeBox, &reverse, &drag, &stop, &oneshot, &prev, &next, &play, &fav, &nope, &hide, &sendRatings, &vary, &sub, &assign })
+                                                      &ftypeBox, &lfoRateBox, &lfoShapeBox, &reverse, &drag, &stop, &oneshot, &prev, &next, &play, &fav, &nope, &hide, &sendRatings, &newNotes, &newSound, &sub, &assign })
         addAndMakeVisible(c);
     search.setTextToShowWhenEmpty(String(CharPointer_UTF8("Search sounds\xe2\x80\xa6  e.g. jungle goa")), dim);
     search.setFont(sansFont(13.0f)); search.setIndents(8, 5);
@@ -287,7 +287,12 @@ Panel::Panel(ShamanFXProcessor& p)
     sendRatings.setTooltip("Writes 'SHAMAN FX ratings.txt' to your Desktop - send it to Boni");
     sendRatings.onClick = [this] { auto f = proc.exportRatings(); if (f.existsAsFile()) f.revealToUser(); };
     hide.onClick = [this] { int c = proc.currentPreset(); proc.toggleHidden(c); if (proc.hidden.count(c) && !showHidden.getToggleState()) step(1); rebuildPresetList(); };
-    vary.onClick = [this] { if (auto* v = proc.apvts.getParameter("variation")) { v->setValueNotifyingHost(v->convertTo0to1((float) ((roundToInt(v->convertFrom0to1(v->getValue())) + 1) % 100))); proc.preview(); } };
+    auto bump = [this](const char* id) { if (auto* v = proc.apvts.getParameter(id)) { int cur = roundToInt(v->convertFrom0to1(v->getValue()));
+            v->setValueNotifyingHost(v->convertTo0to1((float) (cur % 999 + 1))); proc.preview(); repaint(); } };
+    newNotes.onClick = [this, bump] { bump("patternvar"); };
+    newSound.onClick = [this, bump] { bump("soundvar"); };
+    newNotes.setTooltip("New notes / rhythm - the SOUND stays the same. Choosing a preset again brings back its original.");
+    newSound.setTooltip("New sound / colour - the NOTES stay the same. Choosing a preset again brings back its original.");
     sub.setClickingTogglesState(true);
     StringArray keys; for (int k = 0; k < 12; ++k) keys.add(ShamanFXProcessor::keyName(k));
     keyBox.addItemList(keys, 1);
@@ -324,7 +329,7 @@ void Panel::resized() {
     int kx = 580; for (auto* k : { &psych, &tone, &space, &volume }) { k->setBounds(kx, 116, 84, 100); kx += 88; }
     keyBox.setBounds(944, 130, 64, 26); octBox.setBounds(1014, 130, 70, 26); lengthBox.setBounds(1090, 130, 64, 26);
     scaleBox.setBounds(944, 186, 140, 26);
-    sub.setBounds(944, 236, 64, 30); vary.setBounds(1014, 236, 70, 30); oneshot.setBounds(1090, 236, 64, 30);
+    sub.setBounds(944, 236, 46, 30); newNotes.setBounds(994, 236, 78, 30); newSound.setBounds(1076, 236, 78, 30); oneshot.setBounds(1090, 186, 64, 26);
     // SHAPE 568..1164 x 296..544: FILTER | MOTION | OUTPUT, graphs in the middle row
     ftypeBox.setBounds(580, 338, 126, 26);
     cutoff.setBounds(580, 436, 84, 106); res.setBounds(664, 442, 80, 100); drive.setBounds(744, 442, 80, 100);
@@ -358,6 +363,8 @@ void Panel::paint(Graphics& g) {
     g.setFont(monoFont(11.0f)); g.setColour(text);
     String info = ShamanFXProcessor::keyName(sp.key) + " " + shamanfx::scaleName(sp.scale) + (sp.octave ? "  " + String(sp.octave > 0 ? "+" : "") + String(sp.octave) : String())
                 + "  " + String(roundToInt(sp.bpm)) + " BPM";
+    { int nn = (int) proc.apvts.getRawParameterValue("patternvar")->load(), ns = (int) proc.apvts.getRawParameterValue("soundvar")->load();
+      if (nn || ns) info = (nn ? "NOTES " + String(nn) + "  " : String()) + (ns ? "SOUND " + String(ns) + "  " : String()) + String(CharPointer_UTF8("\xc2\xb7  ")) + info; }
     g.drawText(info, d.reduced(12, 6).withTrimmedTop(15).toNearestInt(), Justification::centredRight);
     if (proc.rendering) { g.setColour(violet); g.fillEllipse(d.getRight() - 14, d.getY() + 8, 6, 6); }
     // sections
@@ -379,7 +386,6 @@ void Panel::paint(Graphics& g) {
     g.setColour(dim);
     g.drawText("KEY", 944, 114, 64, 14, Justification::centredLeft); g.drawText("OCTAVE", 1014, 114, 70, 14, Justification::centredLeft);
     g.drawText("LENGTH", 1090, 114, 64, 14, Justification::centredLeft); g.drawText("SCALE", 944, 170, 140, 14, Justification::centredLeft);
-    g.drawText("VAR " + String(roundToInt(proc.apvts.getRawParameterValue("variation")->load())), 1090, 186, 64, 26, Justification::centred);
     // SHAPE group captions + dividers
     g.setFont(caps(9.5f)); g.setColour(gold.withAlpha(0.85f));
     g.drawText("FILTER", 580, 322, 120, 14, Justification::centredLeft); g.drawText("MOTION", 840, 322, 120, 14, Justification::centredLeft);
@@ -424,6 +430,7 @@ void Panel::timerCallback() {
     if (proc.mainFlash.load() > 0) proc.mainFlash--;
     if (padsChanged) for (auto& pd : pads) pd->repaint();
     play.setToggleState(proc.mainFlash.load() > 0, dontSendNotification);
+    newNotes.setEnabled(proc.hasPattern.load()); newNotes.setAlpha(proc.hasPattern.load() ? 1.0f : 0.35f);
     if (proc.currentPreset() != shownPreset) {        // preset changed from Ableton (automation / mapped MiniLab knob)
         shownPreset = proc.currentPreset(); if (!searching()) setTab(tab == kFav ? kFav : shamanfx::presets()[(size_t) shownPreset].category); else rebuildPresetList();
     }

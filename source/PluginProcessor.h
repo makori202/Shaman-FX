@@ -60,7 +60,7 @@ public:
     juce::File exportRatings();
     std::array<std::atomic<int>, numPads> padFlash {};
     std::atomic<int> mainFlash { 0 };
-    std::atomic<bool> rendering { false };
+    std::atomic<bool> rendering { false }, hasPattern { true };   // hasPattern: the current sound has notes NEW NOTES can change
     bool padReady() { std::lock_guard<std::mutex> l(bufLock); return padBuf[numPads - 1] != nullptr && padBufB[numPads - 1] != nullptr; }
     int activeVoiceCount() const { int c = 0; for (auto& v : voices) c += v.active; return c; }   // for tests
     double bpm() const { return hostBpm.load(); }

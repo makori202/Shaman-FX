@@ -48,6 +48,9 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
         AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return v < 1 ? String(roundToInt(v * 1000)) + " ms" : String(v, 2) + " s"; })));
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "width", 2 }, "Width", NormalisableRange<float>(0, 2), 1.0f, pct));
     p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "reverse", 2 }, "Reverse", false));
+    // v2.6: NEW NOTES / NEW SOUND (0 = the preset as it is)
+    p.push_back(std::make_unique<AudioParameterInt>(ParameterID { "patternvar", 3 }, "New Notes", 0, 999, 0));
+    p.push_back(std::make_unique<AudioParameterInt>(ParameterID { "soundvar", 3 }, "New Sound", 0, 999, 0));
     return { p.begin(), p.end() };
 }
 
@@ -67,7 +70,7 @@ ShamanFXProcessor::ShamanFXProcessor()
     auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t)i].name == n) return i; return 0; };
     pads = { find("Bubbles Goa"), find("Lasers Deep"), find("Alien Talk Twisted"), find("Acid Squiggle Goa"),
              find("UFO Floating"), find("Chirps Oriental"), find("Noise Riser 8 Bars"), find("Boom Impact Big") };
-    for (auto* id : { "preset", "key", "scale", "psych", "tone", "space", "length", "sub", "variation", "octave" }) apvts.addParameterListener(id, this);
+    for (auto* id : { "preset", "key", "scale", "psych", "tone", "space", "length", "sub", "variation", "octave", "patternvar", "soundvar" }) apvts.addParameterListener(id, this);
     PropertiesFile::Options o; o.applicationName = "SHAMAN FX"; o.filenameSuffix = ".settings"; o.folderName = "SHAMAN APE";
     o.osxLibrarySubFolder = "Application Support"; globalProps = std::make_unique<PropertiesFile>(o);
     loadGlobalLists();
@@ -90,6 +93,7 @@ shamanfx::SoundParams ShamanFXProcessor::currentSound() const {
     sp.lengthBars = kLengths[jlimit(0, 4, (int) v("length"))]; sp.sub = v("sub") > 0.5f; sp.seed += (unsigned) v("variation") * 7919u;
     sp.bpm = hostBpm.load(); sp.tone = 1.0;   // TONE is a live filter on the output (instant); the render stays bright
     sp.octave = (int) v("octave") - 2;
+    sp.patternSeed = (unsigned) v("patternvar"); sp.soundSeed = (unsigned) v("soundvar");
     return sp;
 }
 shamanfx::SoundParams ShamanFXProcessor::padSound(int pad) const {   // pads play their preset as saved, in the current key
@@ -104,7 +108,7 @@ void ShamanFXProcessor::selectPreset(int index) {        // message thread
     appliedPreset = index;
     auto set = [this](const char* id, float plain) { if (auto* p = apvts.getParameter(id)) p->setValueNotifyingHost(p->convertTo0to1(plain)); };
     set("preset", (float) index); set("scale", (float) sp.scale); set("psych", (float) sp.psych); set("tone", (float) sp.tone);
-    set("space", (float) sp.space); set("sub", sp.sub ? 1.0f : 0.0f); set("variation", 0);
+    set("space", (float) sp.space); set("sub", sp.sub ? 1.0f : 0.0f); set("variation", 0); set("patternvar", 0); set("soundvar", 0);
     previewWant = renderVersion.load() + 1;                            // a preview waits for this preset's render
     // v2.5.1: LENGTH is yours - it stays when you browse. Only transitions (risers / impacts / downlifters / zaps) bring their own length,
     // because there the length IS the sound (e.g. "Noise Riser 8 Bars").
@@ -126,7 +130,7 @@ void ShamanFXProcessor::run() {
         wait(12);                                                      // let a knob turn settle for a moment
         want = renderVersion.load(); renderedVersion = want; rendering = true;
         shamanfx::Gen g(sampleRateA.load());
-        auto main = std::make_shared<shamanfx::Stereo>(g.render(currentSound()));
+        auto main = std::make_shared<shamanfx::Stereo>(g.render(currentSound())); hasPattern = g.patternUsed();
         { std::lock_guard<std::mutex> l(bufLock); mainBuf = main; mainVersion = want; }
         for (int p = 0; p < numPads && !threadShouldExit(); ++p) {
             if (renderVersion.load() != want) break;                 // settings changed again: start over

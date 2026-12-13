@@ -65,7 +65,7 @@ private:
     ShamanFXProcessor& proc; LnF lnf; juce::Image emblem;
     juce::TextButton showHidden { "SHOW HIDDEN" }, prev { juce::String(juce::CharPointer_UTF8("\xe2\x97\x80")) }, next { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6")) },
         play { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6  PLAY")) }, fav { "LIKE" }, nope { "DISLIKE" }, hide { "HIDE" }, sendRatings { "SEND RATINGS" },
-        vary { "VARY" }, sub { "SUB" }, assign { "ASSIGN PAD" }, stop { "STOP" }, oneshot { "ONE SHOT" }, random { "RANDOM" }, reverse { "REVERSE" };
+        newNotes { "NEW NOTES" }, newSound { "NEW SOUND" }, sub { "SUB" }, assign { "ASSIGN PAD" }, stop { "STOP" }, oneshot { "ONE SHOT" }, random { "RANDOM" }, reverse { "REVERSE" };
     juce::TextEditor search;
     juce::ListBox categoryList, familyList, presetList;
     juce::ComboBox keyBox, octBox, scaleBox, lengthBox, ftypeBox, lfoRateBox, lfoShapeBox;
