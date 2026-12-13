@@ -106,7 +106,11 @@ void ShamanFXProcessor::selectPreset(int index) {        // message thread
     set("preset", (float) index); set("scale", (float) sp.scale); set("psych", (float) sp.psych); set("tone", (float) sp.tone);
     set("space", (float) sp.space); set("sub", sp.sub ? 1.0f : 0.0f); set("variation", 0);
     previewWant = renderVersion.load() + 1;                            // a preview waits for this preset's render
-    int li = 0; for (int i = 0; i < 5; ++i) if (kLengths[i] == sp.lengthBars) li = i; set("length", (float) li);
+    // v2.5.1: LENGTH is yours - it stays when you browse. Only transitions (risers / impacts / downlifters / zaps) bring their own length,
+    // because there the length IS the sound (e.g. "Noise Riser 8 Bars").
+    const int cat = shamanfx::presets()[(size_t) index].category;
+    if (cat == shamanfx::CatRisers || cat == shamanfx::CatImpacts || cat == shamanfx::CatDowns || cat == shamanfx::CatZaps) {
+        int li = 0; for (int i = 0; i < 5; ++i) if (kLengths[i] == sp.lengthBars) li = i; set("length", (float) li); }
     requestRender();
 }
 void ShamanFXProcessor::parameterChanged(const String& id, float) {
@@ -272,14 +276,21 @@ File ShamanFXProcessor::renderToWavFile() {
       const double bps = sp.bpm / 60.0 / 48000.0; float pk = 0;
       for (size_t i = 0; i < s.size(); ++i) { sh.process(s.L[i], s.R[i], i * bps, sp.bpm); pk = std::max(pk, std::max(std::abs(s.L[i]), std::abs(s.R[i]))); }
       if (pk > 0.98f) { float g2 = 0.98f / pk; for (size_t i = 0; i < s.size(); ++i) { s.L[i] *= g2; s.R[i] *= g2; } } }
-    String name = String(shamanfx::presets()[(size_t) currentPreset()].name) + " " + keyName(sp.key) + " " + String(roundToInt(sp.bpm)) + "bpm";
+    String name = String(shamanfx::presets()[(size_t) currentPreset()].name) + " " + keyName(sp.key) + " " + String(roundToInt(sp.bpm)) + "bpm " + String(sp.lengthBars) + (sp.lengthBars == 1 ? " bar" : " bars");
     name = File::createLegalFileName("SHAMAN FX - " + name + ".wav");
     auto dir = File::getSpecialLocation(File::tempDirectory).getChildFile("SHAMAN FX"); dir.createDirectory();
     auto f = dir.getChildFile(name); f.deleteFile();
     AudioBuffer<float> b(2, (int) s.size()); b.copyFrom(0, 0, s.L.data(), (int) s.size()); b.copyFrom(1, 0, s.R.data(), (int) s.size());
     WavAudioFormat wav;
     if (auto out = std::unique_ptr<FileOutputStream>(f.createOutputStream()))
-        if (auto w = std::unique_ptr<AudioFormatWriter>(wav.createWriterFor(out.get(), 48000, 2, 24, {}, 0))) { out.release(); w->writeFromAudioSampleBuffer(b, 0, b.getNumSamples()); }
+    {   // ACID chunk: tells Ableton the exact tempo and length in beats, so the clip lands as N bars at the song tempo
+        StringPairArray meta;
+        meta.set(WavAudioFormat::acidOneShot, "0"); meta.set(WavAudioFormat::acidRootSet, "0"); meta.set(WavAudioFormat::acidStretch, "1");
+        meta.set(WavAudioFormat::acidDiskBased, "0"); meta.set(WavAudioFormat::acidizerFlag, "1");
+        meta.set(WavAudioFormat::acidBeats, String(sp.lengthBars * 4)); meta.set(WavAudioFormat::acidNumerator, "4"); meta.set(WavAudioFormat::acidDenominator, "4");
+        meta.set(WavAudioFormat::acidTempo, String(sp.bpm, 3));
+        if (auto w = std::unique_ptr<AudioFormatWriter>(wav.createWriterFor(out.get(), 48000, 2, 24, meta, 0))) { out.release(); w->writeFromAudioSampleBuffer(b, 0, b.getNumSamples()); }
+    }
     return f;
 }
 

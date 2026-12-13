@@ -8,6 +8,17 @@ int main(int argc, char** argv) {
     AudioBuffer<float> buf(2, bs); MidiBuffer midi;
     auto runFor = [&](double sec, std::vector<float>* rec) { int n = (int) (sec * sr / bs); for (int i = 0; i < n; ++i) { buf.clear(); p.processBlock(buf, midi); if (rec) for (int k = 0; k < bs; ++k) rec->push_back(0.5f * (buf.getSample(0, k) + buf.getSample(1, k))); } };
     for (int t = 0; t < 400 && (p.rendering.load() || !p.padReady()); ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); }
+    if (argc > 1 && String(argv[1]) == "export") {          // LENGTH stays when browsing + exported WAV length / ACID chunk
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        p.selectPreset(find("Bubbles Gentle")); set("length", 4); p.selectPreset(find("Sitar Deep"));
+        auto f = p.renderToWavFile(); WavAudioFormat wav; std::unique_ptr<AudioFormatReader> r(wav.createReaderFor(f.createInputStream().release(), true));
+        double bpm = p.currentSound().bpm, bars = r->lengthInSamples / r->sampleRate * bpm / 240.0;
+        printf("file %s\n  %.2f s = %.2f bars at %.1f BPM; ACID beats=%s tempo=%s\n", f.getFileName().toRawUTF8(), r->lengthInSamples / r->sampleRate, bars, bpm,
+               r->metadataValues[WavAudioFormat::acidBeats].toRawUTF8(), r->metadataValues[WavAudioFormat::acidTempo].toRawUTF8());
+        p.selectPreset(find("Noise Riser 8 Bars"));
+        printf("after selecting a riser (%s): length = %d bars\n", "Noise Riser 8 Bars", p.currentSound().lengthBars);
+        return 0; }
     int padIdx = argc > 1 ? atoi(argv[1]) : 0;
     auto report = [&](const char* what, const std::vector<float>& x) {
         int w = (int) (0.25 * sr); std::vector<double> r; for (size_t i = 0; i + w <= x.size(); i += w) { double e = 0; for (int k = 0; k < w; ++k) e += x[i + k] * x[i + k]; r.push_back(std::sqrt(e / w)); }
