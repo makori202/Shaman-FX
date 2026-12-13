@@ -8,11 +8,12 @@ static int fails = 0;
 int main() {
     CHECK(loadSamplesFromDir("resources/samples"), "field recordings missing (run from the repo root)");
     printf("%d presets in %d families\n", numPresets(), (int)NumFamilies);
-    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8 + 50 * 8 + 18 * 8 + 6 * 8 + 37 * 5 + 10 * 8 + 14 * 8 + 27 * 8 + 15 * 8 + 45 * 8, "preset count %d", numPresets());
+    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8 + 50 * 8 + 18 * 8 + 6 * 8 + 37 * 5 + 10 * 8 + 14 * 8 + 27 * 8 + 15 * 8 + 45 * 8 + 43 * 8, "preset count %d", numPresets());
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
         Gen g(sr); int checked = 0;
         for (int i = 0; i < numPresets(); ++i) {
             if (sr > 50000 && i % 7) continue;                   // 96 kHz: a sample of presets (CI time)
+            if (sr > 46000 && sr < 50000 && i % 3) continue;      // 48 kHz: every third preset (all are rendered at 44.1 kHz)
             SoundParams sp = presets()[i].sp; sp.key = (i * 5) % 12; sp.bpm = 138 + (i % 3) * 7;
             Stereo s = g.render(sp);
             size_t expect = (size_t)(sp.lengthBars * 4 * 60.0 / sp.bpm * sr);

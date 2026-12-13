@@ -51,11 +51,56 @@ enum Family { Bubbles, Lasers, AlienTalk, AcidSquiggle, PhaserDrone, Glitch, UFO
               InstSitar, InstTanpura, InstOud, InstKalimba, InstMarimba, InstHandpan, InstSteelDrum, InstGong, InstSingingBowl, InstTabla, InstDarbuka, InstFrameDrum, InstDidgeridoo, InstBansuri, InstJawHarp,
               // --- v2.4 batch A: Tribal, Sci-Fi, Zaps, Machines (append only)
               TrDjembe, TrTalkingDrum, TrLogDrum, TrRitualRattle, TrBoneClacks, TrTaiko, TrSurdo, TrOceanDrum, TrBullroarer, TrRainstick, TrUdu, SfComputer, SfScanner, SfWarpEngine, SfLaserBattle, SfForceField, SfTractorBeam, SfMorse, SfSatellite, SfGlitchComms, SfHyperspace, SfAlarm, ZpFM, ZpNoise, ZpLaserStack, ZpPingPong, ZpEchoRise, ZpReverse, ZpBit, ZpSub, ZpChirp, ZpBurst, ZpMetal, McFactory, McServo, McDrill, McSteam, McConveyor, McEngineIdle, McTurbine, McTrain, McTypewriter, McHydraulic, McHum, McJetFlyby,
+              // --- v2.4 batch B (append only)
+              ArTrancePluck, ArSync, ArFMBell, ArSupersawStab, ArRaveOrgan, ArChordPluck, ArOctaveBounce, ArSquareLead, ArPumpStabs, ArEchoes, ArPhrygianRun, AtDarkDrone, AtShimmerPad, AtEvolvingPad, AtBreathPad, AtCosmicWash, AtDreamStrings, AtSubDrone, AtGlassPad, AtTidePad, AtNightAir, PcRimClicks, PcTomRolls, PcMetalTicks, PcWoodBlocks, PcSnapClaps, PcHatShuffle, PcConga, PcGlitchPerc, FoNightingale, FoCuckoo, FoTreeCreak, FoPineWind, FoFireflies, FoDeerSteps, FoForestDrone, RwTinRoof, RwPuddles, RwOceanWaves, RwRiverRocks, RwDripDelay, RwStormWind, RwFountain,
               NumFamilies };
 constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah, FirstV20 = OvertoneRiser, FirstV22 = FldWolfHowl, FirstV23 = InstSitar, FirstV24A = TrDjembe;
 enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, CatZaps, CatClassics, CatHorror, CatMachines, CatInstruments, NumCategories };
 inline int categoryOf(int f) {
     switch (f) {
+        case ArTrancePluck: return CatArps;
+        case ArSync: return CatArps;
+        case ArFMBell: return CatArps;
+        case ArSupersawStab: return CatArps;
+        case ArRaveOrgan: return CatArps;
+        case ArChordPluck: return CatArps;
+        case ArOctaveBounce: return CatArps;
+        case ArSquareLead: return CatArps;
+        case ArPumpStabs: return CatArps;
+        case ArEchoes: return CatArps;
+        case ArPhrygianRun: return CatArps;
+        case AtDarkDrone: return CatAtmos;
+        case AtShimmerPad: return CatAtmos;
+        case AtEvolvingPad: return CatAtmos;
+        case AtBreathPad: return CatAtmos;
+        case AtCosmicWash: return CatAtmos;
+        case AtDreamStrings: return CatAtmos;
+        case AtSubDrone: return CatAtmos;
+        case AtGlassPad: return CatAtmos;
+        case AtTidePad: return CatAtmos;
+        case AtNightAir: return CatAtmos;
+        case PcRimClicks: return CatPerc;
+        case PcTomRolls: return CatPerc;
+        case PcMetalTicks: return CatPerc;
+        case PcWoodBlocks: return CatPerc;
+        case PcSnapClaps: return CatPerc;
+        case PcHatShuffle: return CatPerc;
+        case PcConga: return CatPerc;
+        case PcGlitchPerc: return CatPerc;
+        case FoNightingale: return CatForest;
+        case FoCuckoo: return CatForest;
+        case FoTreeCreak: return CatForest;
+        case FoPineWind: return CatForest;
+        case FoFireflies: return CatForest;
+        case FoDeerSteps: return CatForest;
+        case FoForestDrone: return CatForest;
+        case RwTinRoof: return CatRain;
+        case RwPuddles: return CatRain;
+        case RwOceanWaves: return CatRain;
+        case RwRiverRocks: return CatRain;
+        case RwDripDelay: return CatRain;
+        case RwStormWind: return CatRain;
+        case RwFountain: return CatRain;
         case TrDjembe: return CatTribal;
         case TrTalkingDrum: return CatTribal;
         case TrLogDrum: return CatTribal;
@@ -166,7 +211,8 @@ inline const char* familyName(int f) {
                                "Goa Sync Sweep", "Distorted Squelch", "S&H Crawler", "Vowel Talker", "Psy Growl FX", "Delay Throw", "Ring Crystals", "Reverse Tonal Hit",
                                "Wolf Howl Shaman", "Wolf Pack", "Raven Calls", "Loon Spirit", "Loon Lake", "Monkey Laugh Stutter", "Monkey Troop", "Insect Grains", "Jungle Laugh Stutter", "Buried Secrets", "Okiku Well", "Paranormal", "Creepy Depths", "Door Knocks", "Raven Night", "Rotor Sync", "Moto Doppler", "Heli Rise", "Dark Impact Field", "Wood Crack Hit", "Metal Sheath Hit", "Swoosh Rise", "Slow Swoosh Rise", "Boing Perc", "Page Flip Perc", "Ice Steps Groove", "Field Ambience",
                                "Sitar", "Tanpura Drone", "Oud", "Kalimba", "Marimba", "Handpan", "Steel Drum", "Gong", "Singing Bowl", "Tabla", "Darbuka", "Frame Drum", "Didgeridoo", "Bansuri Flute", "Jaw Harp" ,
-                               "Djembe", "Talking Drum", "Log Drum", "Ritual Rattle", "Bone Clacks", "Taiko", "Surdo Pulse", "Ocean Drum", "Bullroarer", "Rainstick", "Udu", "Computer Chatter", "Scanner Sweep", "Warp Engine", "Laser Battle", "Force Field", "Tractor Beam", "Morse Signal", "Satellite Pings", "Glitch Comms", "Hyperspace", "Alarm Pulse", "FM Zap", "Noise Zap", "Laser Zap Stack", "Ping-Pong Zap", "Zap Echo Rise", "Reverse Zap", "Bit Zap", "Sub Zap", "Chirp Zap", "Zap Burst", "Metal Zap", "Factory Pulse", "Servo Motor", "Drill Spin", "Steam Valve", "Conveyor Clank", "Engine Idle", "Turbine Spool", "Train Pass", "Typewriter", "Hydraulic Press", "Electric Hum", "Jet Flyby" };
+                               "Djembe", "Talking Drum", "Log Drum", "Ritual Rattle", "Bone Clacks", "Taiko", "Surdo Pulse", "Ocean Drum", "Bullroarer", "Rainstick", "Udu", "Computer Chatter", "Scanner Sweep", "Warp Engine", "Laser Battle", "Force Field", "Tractor Beam", "Morse Signal", "Satellite Pings", "Glitch Comms", "Hyperspace", "Alarm Pulse", "FM Zap", "Noise Zap", "Laser Zap Stack", "Ping-Pong Zap", "Zap Echo Rise", "Reverse Zap", "Bit Zap", "Sub Zap", "Chirp Zap", "Zap Burst", "Metal Zap", "Factory Pulse", "Servo Motor", "Drill Spin", "Steam Valve", "Conveyor Clank", "Engine Idle", "Turbine Spool", "Train Pass", "Typewriter", "Hydraulic Press", "Electric Hum", "Jet Flyby" ,
+                               "Trance Pluck Arp", "Sync Arp", "FM Bell Arp", "Supersaw Stabs", "Rave Organ Stabs", "Chord Pluck Arp", "Octave Bounce Arp", "Square Lead Arp", "Pump Stabs", "Arp Echoes", "Phrygian Run", "Dark Drone", "Shimmer Pad", "Evolving Vowel Pad", "Breath Pad", "Cosmic Wash", "Dream Strings", "Sub Drone", "Glass Pad", "Tide Pad", "Night Air", "Rim Clicks", "Tom Rolls", "Metal Ticks", "Wood Blocks", "Snap Claps", "Hat Shuffle", "Conga Groove", "Glitch Perc", "Nightingale", "Cuckoo Call", "Tree Creak", "Pine Wind", "Fireflies", "Deer Steps", "Forest Drone", "Rain on Tin Roof", "Puddle Bubbles", "Ocean Waves", "River Rocks", "Drip Delay", "Storm Wind", "Fountain" };
     return n[f];
 }
 enum Scale { Minor, Phrygian, PhrygianDominant, HarmonicMinor, Dorian, Locrian, HungarianMinor, MinorPentatonic, NumScales };
@@ -466,6 +512,49 @@ public:
             case McHydraulic: mcHydraulic(); break;
             case McHum: mcHum(); break;
             case McJetFlyby: mcJetFlyby(); break;
+            case ArTrancePluck: arTrancePluck(); break;
+            case ArSync: arSync(); break;
+            case ArFMBell: arFMBell(); break;
+            case ArSupersawStab: arSupersawStab(); break;
+            case ArRaveOrgan: arRaveOrgan(); break;
+            case ArChordPluck: arChordPluck(); break;
+            case ArOctaveBounce: arOctaveBounce(); break;
+            case ArSquareLead: arSquareLead(); break;
+            case ArPumpStabs: arPumpStabs(); break;
+            case ArEchoes: arEchoes(); break;
+            case ArPhrygianRun: arPhrygianRun(); break;
+            case AtDarkDrone: atDarkDrone(); break;
+            case AtShimmerPad: atShimmerPad(); break;
+            case AtEvolvingPad: atEvolvingPad(); break;
+            case AtBreathPad: atBreathPad(); break;
+            case AtCosmicWash: atCosmicWash(); break;
+            case AtDreamStrings: atDreamStrings(); break;
+            case AtSubDrone: atSubDrone(); break;
+            case AtGlassPad: atGlassPad(); break;
+            case AtTidePad: atTidePad(); break;
+            case AtNightAir: atNightAir(); break;
+            case PcRimClicks: pcRimClicks(); break;
+            case PcTomRolls: pcTomRolls(); break;
+            case PcMetalTicks: pcMetalTicks(); break;
+            case PcWoodBlocks: pcWoodBlocks(); break;
+            case PcSnapClaps: pcSnapClaps(); break;
+            case PcHatShuffle: pcHatShuffle(); break;
+            case PcConga: pcConga(); break;
+            case PcGlitchPerc: pcGlitchPerc(); break;
+            case FoNightingale: foNightingale(); break;
+            case FoCuckoo: foCuckoo(); break;
+            case FoTreeCreak: foTreeCreak(); break;
+            case FoPineWind: foPineWind(); break;
+            case FoFireflies: foFireflies(); break;
+            case FoDeerSteps: foDeerSteps(); break;
+            case FoForestDrone: foForestDrone(); break;
+            case RwTinRoof: rwTinRoof(); break;
+            case RwPuddles: rwPuddles(); break;
+            case RwOceanWaves: rwOceanWaves(); break;
+            case RwRiverRocks: rwRiverRocks(); break;
+            case RwDripDelay: rwDripDelay(); break;
+            case RwStormWind: rwStormWind(); break;
+            case RwFountain: rwFountain(); break;
             default: break;
         }
         if (!stereoDone) { L = mono; R = mono; }
@@ -1930,6 +2019,7 @@ private:
     double vib(double t, double depth, double rate, double phase, double delayIn = 0.3) const {   // singer vibrato that comes in late
         return 1 + depth * std::min(1.0, t / delayIn) * std::sin(2 * M_PI * rate * t + phase); }
     static double swell(double x, double a, double r) { return std::min(1.0, x / std::max(1e-6, a)) * std::min(1.0, (1 - x) / std::max(1e-6, r)); }
+    void monoSafe() { for (size_t i = 0; i < N; ++i) { double l = L[i], r = R[i]; L[i] = 0.75 * l + 0.25 * r; R[i] = 0.75 * r + 0.25 * l; } }   // wide, but holds up in mono
     void stereoInit() { L.assign(N, 0.0); R.assign(N, 0.0); stereoDone = true; }
 
     void voxChoir(bool progression) {     // open "aah/ooh" choir on the scale chord; progression = i -> bII (Phrygian move) -> i
@@ -2457,7 +2547,7 @@ private:
             panAdd(drumHit(55 * om_(), 0.6, open ? 2.0 : 0.5, 0.05, 0), t, 0.5, open ? 1.0 : 0.6); } reverbAmt = 0.15; delayFb = 0.05; }
     void trOceanDrum() { stereoInit(); for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N); SVF f; double c = 0;
             for (size_t i = 0; i < N; ++i) { double x = std::fmod(i / sr / (bar * (ps() > 0.5 ? 1 : 2)), 1.0), sw = 0.5 - 0.5 * std::cos(2 * M_PI * x); c = (300 + 1500 * sw) * om_();
-                s[i] = f.band(noise() * (0.7 + 0.3 * (rnd() < 0.02)), c, 0.9, sr) * (0.2 + 0.8 * sw); } (ch ? R : L) = s; } stereoDone = true; reverbAmt = 0.2; delayFb = 0.05; }
+                s[i] = f.band(noise() * (0.7 + 0.3 * (rnd() < 0.02)), c, 0.9, sr) * (0.2 + 0.8 * sw); } (ch ? R : L) = s; } stereoDone = true; monoSafe(); reverbAmt = 0.2; delayFb = 0.05; }
     void trBullroarer() { stereoInit(); std::vector<double> s(N); SVF f; double ph = 0; for (size_t i = 0; i < N; ++i) { double t = i / sr; ph += 2 * M_PI * 0.7 / sr;
             double fc = 300 * om_() * (1 + 0.6 * std::sin(ph)), am = 0.5 + 0.5 * std::sin(2 * M_PI * 2.0 * t); s[i] = f.band(noise(), fc, 6, sr) * am; }
         for (size_t i = 0; i < N; ++i) { double pan = 0.5 + 0.4 * std::sin(2 * M_PI * 0.7 * i / sr); L[i] = s[i] * std::cos(pan * M_PI / 2); R[i] = s[i] * std::sin(pan * M_PI / 2); } reverbAmt = 0.3; delayFb = 0.1; }
@@ -2492,7 +2582,7 @@ private:
             double q = 6 + 10 * rnd(); for (auto& v : s) v = std::round(v * q) / q; panAdd(s, t, rnd(), 0.5); }); reverbAmt = 0.1; delayFb = 0.3; }
     void sfHyperspace() { stereoInit(); double T = total(); for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N); SVF f;
             for (size_t i = 0; i < N; ++i) { double x = (double) i / N; s[i] = f.band(noise(), 200 * std::pow(14.0, x), 2.5 + ch * 0.5, sr) * std::pow(x, 1.5) * std::min(1.0, (1 - x) * 40); } (ch ? R : L) = s; }
-        (void) T; stereoDone = true; reverbAmt = 0.25; delayFb = 0.15; }
+        (void) T; stereoDone = true; monoSafe(); reverbAmt = 0.25; delayFb = 0.15; }
     void sfAlarm() { stereoInit(); std::vector<double> s(N); double ph = 0; for (size_t i = 0; i < N; ++i) { double t = i / sr, f = (std::fmod(t, beat) < beat / 2 ? note(4, 4) : note(0, 4));
             ph += 2 * M_PI * f / sr; s[i] = std::tanh(2 * std::sin(ph)) * 0.6; } fade(s, at(0.01), at(0.05)); panAdd(s, 0, 0.5, 0.5); reverbAmt = 0.25; delayFb = 0.2; }
     // --- Zaps
@@ -2536,6 +2626,107 @@ private:
         panAdd(s, 0, 0.5, 0.5); reverbAmt = 0.15; delayFb = 0.1; }
     void mcJetFlyby() { stereoInit(); std::vector<double> s(N); SVF f; for (size_t i = 0; i < N; ++i) { double x = (double) i / N, c = 2200 * om_() * std::pow(0.15, x); s[i] = f.band(noise(), std::min(c, sr * 0.45), 1.2, sr) * std::exp(-std::pow((x - 0.45) / 0.22, 2)); }
         for (size_t i = 0; i < N; ++i) { double x = (double) i / N; L[i] += s[i] * std::cos(x * M_PI / 2); R[i] += s[i] * std::sin(x * M_PI / 2); } reverbAmt = 0.2; delayFb = 0.1; }
+
+
+    // ================= v2.4 batch B: Arps & Stabs, Atmos, Psy Perc, Forest, Rain & Water =================
+    std::vector<double> synthNote(double f, double dur, int wave, double cutoff, double envAmt, double decay, double q = 1.2) {   // filtered pluck / stab voice
+        std::vector<double> s(at(dur)); double ph = 0, ph2 = 0; SVF lp;
+        for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, e = std::exp(-t / decay), x;
+            if (wave == 0) x = blepSaw(ph, f, sr) * 0.5 + blepSaw(ph2, f * 1.006, sr) * 0.5;
+            else if (wave == 1) { ph += f / sr; ph -= std::floor(ph); x = (ph < 0.5 ? 1 : -1) * 0.6; }
+            else { ph += 2 * M_PI * f / sr; ph2 += 2 * M_PI * f * 3.5 / sr; x = std::sin(ph + 1.5 * e * std::sin(ph2)); }
+            double fc = std::min(sr * 0.45, cutoff * (1 + envAmt * e)); s[i] = (wave == 2 ? x : lp.low(x, fc, q, sr)) * e; }
+        fade(s, at(0.001), at(std::min(0.02, dur * 0.3))); return s; }
+    std::vector<double> bubble(double f0, double rise, double decay) {      // van den Doel bubble: damped sine whose pitch rises
+        std::vector<double> s(at(decay * 5)); double ph = 0; for (size_t i = 0; i < s.size(); ++i) { double t = i / sr; ph += 2 * M_PI * f0 * (1 + rise * t) / sr; s[i] = std::sin(ph) * std::exp(-t / decay); }
+        fade(s, at(0.0005), at(0.004)); return s; }
+    void padVoices(int nV, double f, int wave, double cut, double detune, double swell) {   // sustained detuned voices across the length
+        stereoInit(); for (int v = 0; v < nV; ++v) { std::vector<double> s(N); double ph = rnd(), ph2 = rnd(); SVF lp; double d = 1 + detune * (v - (nV - 1) / 2.0) / nV, lfo = rnd() * 6;
+            for (size_t i = 0; i < N; ++i) { double x = (double) i / N, t = i / sr, y = wave == 0 ? blepSaw(ph, f * d, sr) : (ph2 += 2 * M_PI * f * d / sr, std::sin(ph2) + 0.3 * std::sin(2 * ph2));
+                s[i] = lp.low(y, cut * (1 + 0.6 * std::sin(2 * M_PI * t / (bar * 2) + lfo)), 0.9, sr) * std::min(1.0, x / swell) * std::min(1.0, (1 - x) / 0.15); }
+            panAdd(s, 0, 0.15 + 0.7 * v / std::max(1, nV - 1), 1.0 / nV); } }
+    // --- Arps & Stabs
+    void arTrancePluck() { stereoInit(); auto ev = phrase(s16, 0.8, 0, 9, true); for (auto& e : ev) panAdd(synthNote(note(e.deg, 4), std::min(0.4, total() - e.t), 0, 600, 6, 0.09), e.t, 0.4 + 0.2 * rnd(), 0.6); reverbAmt = 0.2; delayFb = 0.35; }
+    void arSync() { stereoInit(); auto ev = phrase(s16, 0.7, 0, 7, true); for (auto& e : ev) { auto s = synthNote(note(e.deg, 4), std::min(0.25, total() - e.t), 0, 1200, 3, 0.07, 3.0); panAdd(s, e.t, 0.5, 0.6); } reverbAmt = 0.15; delayFb = 0.4; }
+    void arFMBell() { stereoInit(); auto ev = phrase(s16 * 2, 0.6, 2, 11, false); for (auto& e : ev) panAdd(synthNote(note(e.deg, 5), std::min(0.9, total() - e.t), 2, 0, 0, 0.3), e.t, rnd(), 0.5); reverbAmt = 0.3; delayFb = 0.35; }
+    void arSupersawStab() { stereoInit(); grid(s16 * 2, 0.35, [&](int k, double t) { (void) k; for (int c : { 0, 2, 4 }) for (int d = 0; d < 3; ++d) {
+            auto s = synthNote(note(c, 3) * (1 + 0.007 * (d - 1)), std::min(0.3, total() - t), 0, 900, 4, 0.12); panAdd(s, t, 0.2 + 0.3 * d, 0.2); } }); reverbAmt = 0.25; delayFb = 0.3; }
+    void arRaveOrgan() { stereoInit(); grid(s16, 0.4, [&](int k, double t) { (void) k; for (int c : { 0, 2, 4 }) { auto s = synthNote(note(c, 4), std::min(0.15, total() - t), 1, 2500, 1, 0.1); panAdd(s, t, 0.5, 0.35); } }); reverbAmt = 0.2; delayFb = 0.3; }
+    void arChordPluck() { stereoInit(); int base = rndi(0, 3); for (int k = 0; k < (int) (total() / s16); ++k) { int deg = base + (k % 3) * 2 + ((k / 8) % 2 ? 1 : 0);
+            panAdd(synthNote(note(deg, 4), std::min(0.3, total() - k * s16), 0, 800, 5, 0.08), k * s16, 0.3 + 0.2 * (k % 3), 0.5); } reverbAmt = 0.2; delayFb = 0.3; }
+    void arOctaveBounce() { stereoInit(); int deg = rndi(0, 4); for (int k = 0; k < (int) (total() / s16); ++k) { if (k % 16 == 0) deg = rndi(0, 4);
+            panAdd(synthNote(note(deg, k % 2 ? 4 : 3), std::min(0.2, total() - k * s16), 0, 700, 5, 0.06), k * s16, k % 2 ? 0.6 : 0.4, 0.6); } reverbAmt = 0.15; delayFb = 0.3; }
+    void arSquareLead() { stereoInit(); auto ev = phrase(s16, 0.6, 0, 8, true); for (auto& e : ev) panAdd(synthNote(note(e.deg, 4), std::min(e.len * 0.9, total() - e.t), 1, 1800, 1.5, 0.25), e.t, 0.5, 0.5); reverbAmt = 0.2; delayFb = 0.35; }
+    void arPumpStabs() { stereoInit(); for (double t = 0; t < total() - 0.05; t += beat) { for (int c : { 0, 2, 4, 7 }) { auto s = synthNote(note(c, 3), std::min(beat, total() - t), 0, 1500, 1, 1.0);
+                for (size_t i = 0; i < s.size(); ++i) s[i] *= std::min(1.0, (i / sr) / (beat * 0.45));                                        // sidechain-style pump
+                panAdd(s, t, 0.3 + 0.13 * c / 2, 0.25); } } reverbAmt = 0.25; delayFb = 0.1; }
+    void arEchoes() { stereoInit(); auto ev = phrase(beat, 0.5, 0, 9, false); for (auto& e : ev) panAdd(synthNote(note(e.deg, 4), 0.3, 0, 1000, 4, 0.08), e.t, rnd(), 0.6); reverbAmt = 0.3; delayFb = 0.6; }
+    void arPhrygianRun() { stereoInit(); double step = s16 / 2; for (double t0 = 0; t0 < total() - 0.1; t0 += bar) { int d = rndi(7, 10);
+            for (int k = 0; k < 8 && t0 + k * step < total(); ++k) panAdd(synthNote(note(d - k, 4), 0.15, 0, 1400, 3, 0.05), t0 + bar - 8 * step + k * step, 0.5, 0.6); } reverbAmt = 0.2; delayFb = 0.35; }
+    // --- Atmos
+    void atDarkDrone() { padVoices(4, note(0, 2), 0, 500, 0.012, 0.3); reverbAmt = 0.4; delayFb = 0.1; }
+    void atShimmerPad() { padVoices(4, note(0, 4), 1, 3000, 0.004, 0.4); reverbAmt = 0.55; delayFb = 0.3; }
+    void atEvolvingPad() { stereoInit(); for (int v = 0; v < 3; ++v) { auto vw = [&, v](double t) { return path({ VA, VO, VU, VE, VA }, std::fmod(t / total() + v * 0.2, 1.0)); };
+            auto s = sing(total(), [&, v](double t) { return note(v * 2, 3) * (1 + 0.003 * std::sin(t + v)); }, vw, [&](double t) { return swell(t / total(), 0.3, 0.2); }, 0.03, 0.002);
+            panAdd(s, 0, 0.2 + 0.3 * v, 0.35); } reverbAmt = 0.45; delayFb = 0.15; }
+    void atBreathPad() { stereoInit(); for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N); Reso r[2]; double pk = 0;
+            for (size_t i = 0; i < N; ++i) { double x = (double) i / N; if (i % 32 == 0) { Vowel v = path({ VU, VA, VO, VU }, std::fmod(x + ch * 0.3, 1.0)); r[0].set(v.f[0] * om_(), 60, sr); r[1].set(v.f[1] * om_(), 80, sr); }
+                pk += 0.1 * (noise() - pk); s[i] = (r[0](pk) + 0.6 * r[1](pk)) * swell(x, 0.25, 0.2); } (ch ? R : L) = s; } stereoDone = true; monoSafe(); reverbAmt = 0.4; delayFb = 0.1; }
+    void atCosmicWash() { stereoInit(); for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N); SVF f; double pk = 0;
+            for (size_t i = 0; i < N; ++i) { double x = (double) i / N, t = i / sr; pk += 0.15 * (noise() - pk); s[i] = f.band(pk, note((int) (x * 6) % 5, 4) * (ch ? 1.01 : 1), 12, sr) * swell(x, 0.3, 0.2) * (0.6 + 0.4 * std::sin(t * 0.7 + ch)); }
+            (ch ? R : L) = s; } stereoDone = true; monoSafe(); reverbAmt = 0.5; delayFb = 0.2; }
+    void atDreamStrings() { padVoices(6, note(0, 3), 0, 2000, 0.01, 0.35); reverbAmt = 0.45; delayFb = 0.1; }
+    void atSubDrone() { stereoInit(); std::vector<double> s(N); double ph = 0; for (size_t i = 0; i < N; ++i) { double x = (double) i / N; ph += 2 * M_PI * note(0, 2) / sr; s[i] = std::tanh(1.8 * std::sin(ph)) * swell(x, 0.2, 0.2); }
+        panAdd(s, 0, 0.5, 0.6); reverbAmt = 0.2; delayFb = 0.0; }
+    void atGlassPad() { stereoInit(); for (int c : { 0, 2, 4, 6 }) { std::vector<double> s(N); double pc = 0, pm = 0; for (size_t i = 0; i < N; ++i) { double x = (double) i / N;
+            pc += 2 * M_PI * note(c, 4) / sr; pm += 2 * M_PI * note(c, 4) * 2 / sr; s[i] = std::sin(pc + 0.8 * std::sin(pm)) * swell(x, 0.3, 0.25); } panAdd(s, 0, 0.2 + 0.2 * c / 2, 0.25); }
+        reverbAmt = 0.5; delayFb = 0.2; }
+    void atTidePad() { padVoices(4, note(0, 3), 0, 1200, 0.008, 0.2); for (size_t i = 0; i < N; ++i) { double w = 0.35 + 0.65 * std::pow(0.5 - 0.5 * std::cos(2 * M_PI * i / sr / (bar * 2)), 1.5); L[i] *= w; R[i] *= w; }
+        reverbAmt = 0.45; delayFb = 0.15; }
+    void atNightAir() { stereoInit(); for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N); SVF f; double pk = 0; for (size_t i = 0; i < N; ++i) { pk += 0.05 * (noise() - pk); s[i] = f.low(pk, 600, 0.7, sr) * 2 * swell((double) i / N, 0.2, 0.2); } (ch ? R : L) = s; }
+        stereoDone = true; for (int k = 0; k < howMany(1, 1); ++k) panAdd(toneBurst(note(rndi(0, 6), 6), note(rndi(0, 6), 6), 0.4, 0, 0.12), startIn(0.4), rnd(), 0.12); monoSafe(); reverbAmt = 0.5; delayFb = 0.3; }
+    // --- Psy Perc
+    void pcRimClicks() { stereoInit(); grid(s16, 0.45, [&](int k, double t) { (void) k; panAdd(modal(1700 * om_(), 0.08, { { 1, 0.02, 1 }, { 2.7, 0.01, 0.6 } }, 0.0004), t, 0.3 + 0.4 * rnd(), 0.6); }); reverbAmt = 0.15; delayFb = 0.25; }
+    void pcTomRolls() { stereoInit(); for (double t0 = bar - beat; t0 < total(); t0 += bar) for (int k = 0; k < 8; ++k) panAdd(drumHit((180 - 12 * k) * om_(), 0.3, 0.8, 0.05, 0), t0 + k * s16 / 2, 0.3 + 0.05 * k, 0.5 + 0.06 * k);
+        reverbAmt = 0.2; delayFb = 0.1; }
+    void pcMetalTicks() { stereoInit(); grid(s16, 0.55, [&](int k, double t) { (void) k; panAdd(modal(2200 * om_() * (0.9 + 0.2 * rnd()), 0.1, { { 1, 0.03, 1 }, { 2.41, 0.02, 0.7 }, { 3.9, 0.01, 0.4 } }, 0.0003), t, rnd(), 0.4); });
+        reverbAmt = 0.2; delayFb = 0.3; }
+    void pcWoodBlocks() { stereoInit(); grid(s16, 0.4, [&](int k, double t) { (void) k; panAdd(modal(note(rndi(0, 4), 5), 0.12, { { 1, 0.05, 1 }, { 3.1, 0.02, 0.3 } }, 0.0006), t, 0.3 + 0.4 * rnd(), 0.6); }); reverbAmt = 0.15; delayFb = 0.25; }
+    void pcSnapClaps() { stereoInit(); for (double t = beat; t < total() - 0.05; t += beat * 2) { for (int r = 0; r < 3; ++r) panAdd(noiseBurst(0.15, 1500 * om_(), 1.2, r == 2 ? 0.06 : 0.008), t + r * 0.009, 0.4 + 0.1 * r, 0.6); }
+        reverbAmt = 0.3; delayFb = 0.1; }
+    void pcHatShuffle() { stereoInit(); for (int k = 0; k < (int) (total() / s16); ++k) { if (k % 4 == 0) continue; double sw = (k % 2) ? s16 * 0.12 : 0; panAdd(noiseBurst(0.08, 3600 * std::sqrt(om_()), 1.8, k % 4 == 2 ? 0.05 : 0.02), k * s16 + sw, 0.6, k % 4 == 2 ? 0.6 : 0.35); }
+        reverbAmt = 0.1; delayFb = 0.1; }
+    void pcConga() { stereoInit(); static const int pat[16] = { 1, 0, 2, 0, 1, 1, 2, 0, 1, 0, 2, 2, 1, 0, 2, 0 };
+        for (int k = 0; k < (int) (total() / s16); ++k) { int h = pat[k % 16]; if (!h) continue; panAdd(drumHit((h == 1 ? 190 : 260) * om_(), 0.3, 0.6, 0.15, 0.05), k * s16, h == 1 ? 0.4 : 0.6, h == 1 ? 0.8 : 0.6); }
+        reverbAmt = 0.15; delayFb = 0.1; }
+    void pcGlitchPerc() { stereoInit(); grid(s16 / 2, 0.4, [&](int k, double t) { (void) k; auto s = rnd() < 0.5 ? noiseBurst(0.05, 1500 + 3000 * rnd(), 3, 0.01) : toneBurst(note(rndi(0, 6), 5), note(0, 3), 0.04, 1, 0.02);
+            double q = 4 + 8 * rnd(); for (auto& v : s) v = std::round(v * q) / q; panAdd(s, t, rnd(), 0.5); }); reverbAmt = 0.1; delayFb = 0.3; }
+    // --- Forest
+    void foNightingale() { stereoInit(); for (int c = 0; c < howMany(0.8, 1.0); ++c) { double t0 = startIn(1.5); int notes = 4 + rndi(0, 8);
+            for (int k = 0; k < notes; ++k) { double f = (1300 + 1300 * rnd()) * om_(); panAdd(toneBurst(f, f * (0.75 + 0.5 * rnd()), 0.07, 0, 0.04), t0 + k * 0.08, 0.3 + 0.4 * rnd(), 0.5); } } reverbAmt = 0.35; delayFb = 0.1; }
+    void foCuckoo() { stereoInit(); for (double t = beat; t < total() - 0.6; t += bar) { panAdd(toneBurst(note(4, 4), note(4, 4) * 0.98, 0.25, 0, 0.15), t, 0.3, 0.6); panAdd(toneBurst(note(2, 4), note(2, 4) * 0.98, 0.3, 0, 0.18), t + 0.3, 0.3, 0.6); }
+        reverbAmt = 0.45; delayFb = 0.15; }
+    void foTreeCreak() { stereoInit(); for (int c = 0; c < howMany(0.5, 0.5); ++c) { double d = 0.8 + rnd(); std::vector<double> s(at(d)); double ph = 0;
+            for (size_t i = 0; i < s.size(); ++i) { double t = i / sr, f = 30 + 25 * std::sin(M_PI * t / d); ph += f / sr; s[i] = (ph - std::floor(ph) < 0.05 ? 1.0 : 0.0) * std::sin(M_PI * t / d); }
+            SVF b; for (auto& v : s) v = b.band(v, 700 * om_(), 3, sr); panAdd(s, startIn(d), rnd(), 0.8); } reverbAmt = 0.35; delayFb = 0.1; }
+    void foPineWind() { stereoInit(); for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N); SVF f; double pk = 0; for (size_t i = 0; i < N; ++i) { double t = i / sr, g = 0.5 + 0.5 * std::sin(2 * M_PI * t / (bar * 1.5) + ch);
+            pk += 0.2 * (noise() - pk); s[i] = f.band(pk, (800 + 1400 * g) * om_(), 1.5, sr) * (0.3 + 0.7 * g) * swell((double) i / N, 0.15, 0.15); } (ch ? R : L) = s; } stereoDone = true; monoSafe(); reverbAmt = 0.3; delayFb = 0.05; }
+    void foFireflies() { stereoInit(); for (int k = 0; k < howMany(6, 6); ++k) panAdd(toneBurst(note(rndi(0, 9), 5), note(rndi(0, 9), 5), 0.2, 0, 0.06), startIn(0.2), rnd(), 0.25); reverbAmt = 0.55; delayFb = 0.35; }
+    void foDeerSteps() { stereoInit(); for (double t = 0; t < total() - 0.2; t += beat * (0.8 + 0.4 * rnd())) { panAdd(noiseBurst(0.12, 900 * om_(), 1.0, 0.03), t, 0.5, 0.7); panAdd(noiseBurst(0.08, 2500 * std::sqrt(om_()), 1.5, 0.015), t + 0.02, 0.55, 0.3); }
+        reverbAmt = 0.2; delayFb = 0.05; }
+    void foForestDrone() { padVoices(3, note(0, 2), 1, 400, 0.01, 0.3); for (int k = 0; k < howMany(2, 2); ++k) panAdd(noiseBurst(0.3, 2000, 1, 0.1), startIn(0.3), rnd(), 0.15); reverbAmt = 0.4; delayFb = 0.1; }
+    // --- Rain & Water
+    void rwTinRoof() { stereoInit(); for (int k = 0; k < (int) (total() * (25 + 25 * ps())); ++k) panAdd(modal(2200 * om_() * (0.7 + 0.6 * rnd()), 0.12, { { 1, 0.05, 1 }, { 2.3, 0.03, 0.5 } }, 0.0003), startIn(0.12), rnd(), 0.15 + 0.2 * rnd());
+        reverbAmt = 0.25; delayFb = 0.05; }
+    void rwPuddles() { stereoInit(); for (int k = 0; k < (int) (total() * (8 + 10 * ps())); ++k) panAdd(bubble(note(rndi(0, 9), 5), 2 + 4 * rnd(), 0.015 + 0.02 * rnd()), startIn(0.2), rnd(), 0.4); reverbAmt = 0.25; delayFb = 0.15; }
+    void rwOceanWaves() { stereoInit(); for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N); SVF f; double pk = 0; for (size_t i = 0; i < N; ++i) { double t = i / sr, ph = std::fmod(t / (bar * 1.5) + ch * 0.1, 1.0), w = std::pow(std::sin(M_PI * ph), 3);
+            pk += 0.25 * (noise() - pk); s[i] = f.low(pk, (300 + 2200 * w) * om_(), 0.7, sr) * (0.2 + 0.8 * w); } (ch ? R : L) = s; } stereoDone = true; monoSafe(); reverbAmt = 0.25; delayFb = 0.0; }
+    void rwRiverRocks() { stereoInit(); for (int k = 0; k < (int) (total() * (40 + 30 * ps())); ++k) panAdd(bubble((300 + 900 * rnd()) * om_(), 3 + 5 * rnd(), 0.006 + 0.01 * rnd()), startIn(0.1), rnd(), 0.25);
+        std::vector<double> bed(N); SVF f; double pk = 0; for (size_t i = 0; i < N; ++i) { pk += 0.2 * (noise() - pk); bed[i] = f.band(pk, 900 * om_(), 0.8, sr) * 0.3; } panAdd(bed, 0, 0.5, 1.0); reverbAmt = 0.2; delayFb = 0.0; }
+    void rwDripDelay() { stereoInit(); grid(s16 * 2, 0.35, [&](int k, double t) { (void) k; panAdd(bubble(note(rndi(0, 6), 5), 1.5, 0.03), t, rnd(), 0.7); }); reverbAmt = 0.4; delayFb = 0.55; }
+    void rwStormWind() { stereoInit(); for (int ch = 0; ch < 2; ++ch) { std::vector<double> s(N); SVF f, g; double pk = 0; for (size_t i = 0; i < N; ++i) { double t = i / sr, gust = 0.5 + 0.5 * std::sin(2 * M_PI * t / (bar * 0.9) + ch * 2);
+            pk += 0.3 * (noise() - pk); s[i] = f.band(pk, (400 + 900 * gust) * om_(), 2, sr) * (0.3 + 0.7 * gust) + 0.4 * g.band(noise(), 3000, 0.6, sr) * 0.5; } (ch ? R : L) = s; } stereoDone = true; monoSafe(); reverbAmt = 0.25; delayFb = 0.0; }
+    void rwFountain() { stereoInit(); for (int k = 0; k < (int) (total() * 60); ++k) panAdd(bubble((900 + 1500 * rnd()) * om_(), 4 + 6 * rnd(), 0.004 + 0.006 * rnd()), startIn(0.05), 0.3 + 0.4 * rnd(), 0.15); reverbAmt = 0.3; delayFb = 0.0; }
 
     void lowpassAll(double fc) { Biquad b = Biquad::lp(fc, sr); for (auto& v : mono) v = b(v); }
     void smoothGate() { Biquad b = Biquad::lp(8000, sr); for (auto& v : mono) v = b(v); }
