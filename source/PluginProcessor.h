@@ -87,13 +87,13 @@ private:
     // v2.8 PLAY BY KEYS: a bank of real notes (each key rendered by the engine at its pitch) + an instrument-style voice engine
     struct KeyNote { shamanfx::Stereo a; size_t loopA = 0, loopB = 0; bool loop = false; int note = 60; };
     using KeyBuf = std::shared_ptr<const KeyNote>;
-    static KeyBuf makeKeyNote(shamanfx::Stereo&& h, int note, double sr);
+    static KeyBuf makeKeyNote(shamanfx::Stereo&& h, int note, double sr, double barSec);
     void renderKeyBank(shamanfx::Gen& g, int want);
     std::array<KeyBuf, 128> keyBank, bankView;        // keyBank: written by the render thread (bufLock); bankView: the audio thread's copy
     struct KeyVoice { KeyBuf kn, old; double pos = 0, oldPos = 0, rate = 1, oldRate = 1, pitch = 60, target = 60, glideStep = 0, env = 0, relCoef = 0.999;
-                      int xf = 0, xfLen = 1, stage = 0, note = -1; float gain = 0; bool active = false; uint64_t age = 0; };
+                      int xf = 0, xfLen = 1, stage = 0, note = -1; long since = 0; float gain = 0; bool active = false; uint64_t age = 0; };
     std::array<KeyVoice, 24> keyVoices; std::array<int, 128> held {}; int heldCount = 0; uint64_t keyAge = 0;
-    double kAtkStep = 0.01, kDecCoef = 0.999, kSus = 1, kRelCoef = 0.999, kGlideSec = 0.08, kSr = 44100; int kMode = 0;
+    double kAtkStep = 0.01, kDecCoef = 0.999, kSus = 1, kRelCoef = 0.999, kGlideSec = 0.08, kSr = 44100, kBeat = 18000; int kMode = 0;
     KeyBuf nearestKey(int note) const;
     void keyNoteOn(int note, float g); void keyNoteOff(int note); void renderKeySample(float& l, float& r); void keysStopAll();
     void keyXf(KeyVoice& v, const KeyBuf& nk, double newPos, double xfSec);

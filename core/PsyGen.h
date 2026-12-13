@@ -2522,7 +2522,7 @@ private:
         std::vector<NoteEv> ev; int deg = prndi(lo, hi); std::vector<int> pat(16); for (int k = 0; k < 16; ++k) pat[(size_t) k] = k == 0 || prnd() < dens;
         std::vector<int> dg(16); for (int k = 0; k < 16; ++k) { deg = stepwise ? std::clamp(deg + prndi(-2, 2), lo, hi) : prndi(lo, hi); dg[(size_t) k] = deg; }
         int steps = (int) std::round(total() / step);
-        if (p.oneHit) return { { 0.0, 0, std::max(step, bar * 0.8) } };   // PLAY BY KEYS: one long root note (v2.8: long enough to hold / sustain)
+        if (p.oneHit) return { { 0.0, 0, std::max(step, p.lengthBars * bar - beat) } };   // PLAY BY KEYS: one root note lasting the whole render (2.8.1: held keys sustain)
         for (int k = 0; k < steps; ++k) { if (!pat[(size_t) (k % 16)]) continue; int nx = k + 1; while (nx < steps && !pat[(size_t) (nx % 16)]) ++nx;
             ev.push_back({ k * step, dg[(size_t) (k % 16)], (nx - k) * step });
             notesOut.push_back({ k * step, semisOf(dg[(size_t) (k % 16)]), (nx - k) * step * 0.9, k % 4 == 0 ? 1.0f : 0.8f }); }

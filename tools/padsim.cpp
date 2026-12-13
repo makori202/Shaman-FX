@@ -1,3 +1,4 @@
+#include <set>
 // Simulates pad playback through the real processor: a tap and a long hold. Prints how long the tap sounds and how smooth the loop is.
 #include "../source/PluginProcessor.h"
 #include <thread>
@@ -48,6 +49,23 @@ int main(int argc, char** argv) {
         auto a = pitchOf(p.rootMidi()), b = pitchOf(p.rootMidi() + 7);
         printf("PLAY BY KEYS: root %.1f Hz (peak %.2f), +7 semitones %.1f Hz -> interval %.2f semitones (root vs F#: %.2f)\n", a.first, a.second, b.first, 12 * std::log2(b.first / a.first), 12 * std::log2(a.first / (440.0 * std::pow(2.0, (p.rootMidi() - 69) / 12.0))));
         return 0; }
+    if (argc > 1 && String(argv[1]) == "holdall") {        // 2.8.1: hold a key 6 s on one preset per family: does it keep sounding?
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        set("playkeys", 1); const int step = argc > 2 ? atoi(argv[2]) : 6; std::set<int> seen; int fam = 0, sustain = 0, ringOut = 0, stopped = 0;
+        for (int i = 0; i < shamanfx::numPresets(); ++i) { const auto& pr = shamanfx::presets()[(size_t) i]; if (seen.count(pr.sp.family)) continue; seen.insert(pr.sp.family);
+            if ((fam++ % step) != 0) continue;
+            p.selectPreset(i); set("playkeys", 1); const int root = p.rootMidi();
+            for (int t = 0; t < 300; ++t) { runFor(0.02, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.hitCopy(root)) break; }
+            std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 100), 0); runFor(bs / sr, &rec); midi.clear(); runFor(6.0, &rec);
+            midi.addEvent(MidiMessage::noteOff(1, root), 0); runFor(bs / sr, &rec); midi.clear(); runFor(1.0, &rec);
+            auto rmsAt = [&](double t) { size_t a = (size_t) (t * sr), w = (size_t) (0.3 * sr); double e = 0; for (size_t k = a; k < a + w && k < rec.size(); ++k) e += rec[k] * rec[k]; return std::sqrt(e / (double) w); };
+            double pk = 0; for (double t = 0; t < 2; t += 0.1) pk = std::max(pk, rmsAt(t)); const double late = rmsAt(5.5), db = 20 * std::log10((late + 1e-9) / (pk + 1e-9));
+            auto h = p.hitCopy(root); const bool looped = h && h->size() < (size_t) (2.2 * 240.0 / p.bpm() * sr);
+            double lateMax = 0; for (double t = 4.0; t < 5.9; t += 0.1) lateMax = std::max(lateMax, rmsAt(t)); const double dbMax = 20 * std::log10((lateMax + 1e-9) / (pk + 1e-9));
+            (void) looped; const char* st = db > -12 ? "SUSTAINS" : dbMax > -20 ? "REPEATS" : "STOPS";
+            if (db > -12) ++sustain; else if (dbMax > -20) ++ringOut; else ++stopped;
+            printf("%-28s %-12s at 5.5 s %.1f dB vs its peak\n", pr.name.c_str(), st, db); }
+        printf("held 6 s: %d keep sounding, %d repeat (short sounds), %d STOP\n", sustain, ringOut, stopped); return 0; }
     if (argc > 1 && String(argv[1]) == "loop") {           // v2.8 LOOP: PLAY loops seamlessly, exported WAV = exact bars, seam inaudible
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };

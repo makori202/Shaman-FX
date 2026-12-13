@@ -183,7 +183,7 @@ void ShamanFXProcessor::run() {
 // v2.8 PLAY BY KEYS: every key is rendered by the engine at its real pitch (the same length and character - not the root sped up or
 // slowed down). Root first, then outwards +-1, +-2 ... +-24 semitones (~30 ms each), so nearby keys are ready almost at once; until a
 // key is ready the nearest rendered one stands in.
-ShamanFXProcessor::KeyBuf ShamanFXProcessor::makeKeyNote(shamanfx::Stereo&& h, int note, double sr) {
+ShamanFXProcessor::KeyBuf ShamanFXProcessor::makeKeyNote(shamanfx::Stereo&& h, int note, double sr, double barSec) {
     size_t a = 0, b = h.size(); const float th = 0.003f;
     while (a < b && std::abs(h.L[a]) < th && std::abs(h.R[a]) < th) ++a;
     while (b > a && std::abs(h.L[b - 1]) < th * 0.3f && std::abs(h.R[b - 1]) < th * 0.3f) --b;
@@ -192,29 +192,33 @@ ShamanFXProcessor::KeyBuf ShamanFXProcessor::makeKeyNote(shamanfx::Stereo&& h, i
     k->a.L.assign(h.L.begin() + (long) a, h.L.begin() + (long) b); k->a.R.assign(h.R.begin() + (long) a, h.R.begin() + (long) b);
     const size_t n = k->a.size(), f = std::min<size_t>(n / 4, (size_t) (0.02 * sr));
     for (size_t i = 0; i < f; ++i) { float w = (float) i / (float) f; k->a.L[n - 1 - i] *= w; k->a.R[n - 1 - i] *= w; }
-    // sustain loop: only for sounds that keep their level (pads, drones, bowed / blown notes) - a plucked note just rings out
-    if ((double) n > 0.6 * sr) {
-        const size_t A = (size_t) (0.35 * (double) n), B = (size_t) (0.85 * (double) n), W = (size_t) (0.05 * sr);
-        auto rms = [&](size_t c) { double e = 0; for (size_t i = c - W / 2; i < c + W / 2; ++i) e += k->a.L[i] * k->a.L[i] + k->a.R[i] * k->a.R[i]; return std::sqrt(e / (double) W); };
-        double pk = 1e-9; for (size_t i = 0; i < n; ++i) pk = std::max(pk, (double) std::abs(k->a.L[i]));
-        const double rA = rms(A), rB = rms(B);
-        if (rA > 0.03 * pk && rB > 0.03 * pk && 20 * std::log10(rB / rA) > -4.0) {
-            const size_t X = std::min<size_t>((size_t) (0.12 * sr), (B - A) / 3);
-            for (size_t i = 0; i < X; ++i) { double w = (double) i / (double) X, gO = std::cos(0.5 * M_PI * w), gI = std::sin(0.5 * M_PI * w);   // bake an equal-power seam:
-                k->a.L[B - X + i] = (float) (k->a.L[B - X + i] * gO + k->a.L[A - X + i] * gI);                                    // B joins back to A
-                k->a.R[B - X + i] = (float) (k->a.R[B - X + i] * gO + k->a.R[A - X + i] * gI); }
-            k->loopA = A; k->loopB = B; k->loop = true; }
+    // 2.8.1 sustain loop: the note is rendered 3 bars long; while the key is held it loops bar 1 -> bar 2 (the steady middle, past the
+    // attack, before any ending), with an equal-power seam baked in. Only a sound that dies away by itself (a pluck, a hit) is left to ring out.
+    {   const long A = (long) std::llround(barSec * sr) - (long) a, B = (long) std::llround(2 * barSec * sr) - (long) a, W = (long) (0.05 * sr);
+        if (A > 2 * W && B > A + 4 * W && B + W < (long) n) {
+            auto rms = [&](long c) { double e = 0; for (long i = c - W / 2; i < c + W / 2; ++i) e += k->a.L[(size_t) i] * k->a.L[(size_t) i] + k->a.R[(size_t) i] * k->a.R[(size_t) i]; return std::sqrt(e / (double) W); };
+            double pk = 1e-9; for (size_t i = 0; i < n; ++i) pk = std::max(pk, (double) std::abs(k->a.L[i]));
+            const double rA = rms(A), rB = rms(B);
+            if (rA > 0.01 * pk && rB > 0.01 * pk && 20 * std::log10(rB / rA) > -15.0) {      // still going at bar 2 (not a pluck dying away)
+                const double gEnd = std::clamp(rA / rB, 0.5, 5.6);                             // level-match the loop: bar 2 brought to bar 1's level
+                for (long i = A; i < B; ++i) { const double k2 = std::pow(gEnd, (double) (i - A) / (double) (B - A)); k->a.L[(size_t) i] = (float) (k->a.L[(size_t) i] * k2); k->a.R[(size_t) i] = (float) (k->a.R[(size_t) i] * k2); }
+                const long X = std::min<long>({ (long) (0.25 * barSec * sr), (B - A) / 3, A - 1 });   // never reaches before the buffer start
+                for (long i = 0; i < X; ++i) { double w = (double) i / (double) X, gO = std::cos(0.5 * M_PI * w), gI = std::sin(0.5 * M_PI * w);
+                    k->a.L[(size_t) (B - X + i)] = (float) (k->a.L[(size_t) (B - X + i)] * gO + k->a.L[(size_t) (A - X + i)] * gI);
+                    k->a.R[(size_t) (B - X + i)] = (float) (k->a.R[(size_t) (B - X + i)] * gO + k->a.R[(size_t) (A - X + i)] * gI); }
+                k->a.L.resize((size_t) B + 2); k->a.R.resize((size_t) B + 2);           // past B is never played (keeps memory small)
+                k->loopA = (size_t) A; k->loopB = (size_t) B; k->loop = true; } }
     }
     return k;
 }
 void ShamanFXProcessor::renderKeyBank(shamanfx::Gen& g, int want) {
-    const int root = rootMidi(); auto base = currentSound(); base.oneHit = true; base.lengthBars = 1;
+    const int root = rootMidi(); auto base = currentSound(); base.oneHit = true; base.lengthBars = 3;
     { std::lock_guard<std::mutex> l(bufLock); for (auto& k : keyBank) k.reset(); }
     for (int d = 0; d <= 24; ++d) for (int sg : { 1, -1 }) {
         if (d == 0 && sg < 0) continue; const int n = root + sg * d; if (n < 0 || n > 127) continue;
         if (renderVersion.load() != want || threadShouldExit()) return;
         auto hp = base; hp.transpose = n - root;
-        auto kn = makeKeyNote(g.render(hp), n, sampleRateA.load());
+        auto kn = makeKeyNote(g.render(hp), n, sampleRateA.load(), 240.0 / base.bpm);
         std::lock_guard<std::mutex> l(bufLock); keyBank[(size_t) n] = kn; }
 }
 std::shared_ptr<const shamanfx::Stereo> ShamanFXProcessor::hitCopy(int note) {
@@ -302,7 +306,7 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     {   // v2.8 keys envelope / mode / glide, read once per block
         auto v = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); };
         kAtkStep = 1.0 / (std::max(0.001, v("katk")) * srd); kDecCoef = std::exp(-4.6 / (std::max(0.01, v("kdec")) * srd)); kSus = v("ksus");
-        kRelCoef = std::exp(-6.9 / (std::max(0.01, v("krel")) * srd)); kMode = (int) v("keymode"); kGlideSec = v("glide"); kSr = srd; }
+        kRelCoef = std::exp(-6.9 / (std::max(0.01, v("krel")) * srd)); kMode = (int) v("keymode"); kGlideSec = v("glide"); kSr = srd; kBeat = 60.0 / std::max(40.0, bpm()) * srd; }
     size_t e = 0;
     for (int i = 0, nS = buffer.getNumSamples(); i < nS; ++i) {
         while (e < ne && evs[e].t <= i) { const Ev& ev = evs[e++];
@@ -523,11 +527,16 @@ void ShamanFXProcessor::renderKeySample(float& l, float& r) {
             v.rate = std::pow(2.0, (v.pitch - v.kn->note) / 12.0); }
         if (v.glideStep == 0 && v.xf == 0) { const KeyBuf& want = bankView[(size_t) v.note];   // land on the key's own render (or a newer render of the sound)
             if (want && want != v.kn) keyXf(v, want, v.pos, 0.015); }
+        // 2.8.1: a short sound (hit, pluck, stab) repeats while its key is held - like the pads - at most once per beat
+        ++v.since;
+        if (!v.kn->loop && v.stage < 2 && v.xf == 0) { const double endIn = ((double) v.kn->a.size() - 2 - v.pos) / std::max(1e-9, v.rate);
+            if (v.since >= (long) kBeat && endIn <= 0.03 * kSr) { keyXf(v, v.kn, 0.0, 0.03); v.since = 0; } }
         float vl, vr; const bool alive = rd(*v.kn, v.pos, v.rate, vl, vr);
         if (v.xf > 0) { const float w = (float) v.xf / (float) v.xfLen, gN = std::sin(0.5f * MathConstants<float>::pi * (1 - w)), gO = std::cos(0.5f * MathConstants<float>::pi * (1 - w));
             float ol = 0, orr = 0; if (v.old) rd(*v.old, v.oldPos, v.oldRate, ol, orr);
             vl = vl * gN + ol * gO; vr = vr * gN + orr * gO; if (--v.xf == 0) v.old.reset(); }
-        else if (!alive) { v.active = false; v.kn.reset(); continue; }
+        else if (!alive) { if (v.stage < 2 && !v.kn->loop) { if (v.since >= (long) kBeat) { v.pos = 0; v.since = 0; } continue; }   // held: silent until the next beat
+                           v.active = false; v.kn.reset(); continue; }
         switch (v.stage) {
             case 0: v.env += kAtkStep; if (v.env >= 1) { v.env = 1; v.stage = 1; } break;
             case 1: v.env = kSus + (v.env - kSus) * kDecCoef; break;
