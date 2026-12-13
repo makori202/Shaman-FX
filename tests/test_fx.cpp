@@ -8,7 +8,7 @@ static int fails = 0;
 int main() {
     CHECK(loadSamplesFromDir("resources/samples"), "field recordings missing (run from the repo root)");
     printf("%d presets in %d families\n", numPresets(), (int)NumFamilies);
-    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8 + 50 * 8 + 18 * 8 + 6 * 8 + 37 * 5 + 10 * 8 + 14 * 8 + 27 * 8 + 15 * 8 + 45 * 8 + 43 * 8, "preset count %d", numPresets());
+    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8 + 50 * 8 + 18 * 8 + 6 * 8 + 37 * 5 + 10 * 8 + 14 * 8 + 27 * 8 + 15 * 8 + 45 * 8 + 43 * 8 + 44 * 8, "preset count %d", numPresets());
     for (double sr : { 44100.0, 48000.0, 96000.0 }) {
         Gen g(sr); int checked = 0;
         for (int i = 0; i < numPresets(); ++i) {
