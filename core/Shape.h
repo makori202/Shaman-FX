@@ -33,12 +33,15 @@ struct ShapeParams {
 class Shape {
 public:
     void prepare(double sampleRate) { sr = sampleRate; reset(); }
-    void reset() { for (auto& s : st) s = Svf(); lad[0] = Lad(); lad[1] = Lad(); env = 0; wet = target(); smCut = std::log2(p.cutoff); smRes = p.res; freePhase = 0; shVal = 0; lastCycle = -1; }
+    void reset() { for (auto& s : st) s = Svf(); lad[0] = Lad(); lad[1] = Lad(); env = 0; wet = target(); smCut = smCut1 = std::log2(p.cutoff); smRes = smRes1 = p.res; freePhase = 0; shVal = 0; lastCycle = -1; }
     void set(const ShapeParams& np) { bool first = !inited; p = np; if (first) { inited = true; reset(); } }
     void trigger() { env = 1; }
     double lfoValue() const { return lastLfo; }
     double currentCutoff() const { return curFc; }
-    static double qOf(double r) { return 0.707 + 39.3 * r * r; }
+    // v2.8: musical resonance curve, Q 0.707 .. 18 on an exponential path (was 0.707 .. 40 squared - far too sharp and harsh)
+    static double qOf(double r) { r = std::clamp(r, 0.0, 1.0); return 0.707 * std::pow(18.0 / 0.707, std::pow(r, 1.5)); }
+    // passband loss as resonance rises (like an analog filter): keeps the peak from jumping out and keeps the level steady
+    static double resComp(double q) { return std::pow(0.707 / q, 0.35); }
     // analog-prototype magnitude (for the GUI curve) of the current filter at frequency f
     static double magnitude(int type, double fc, double res, double f) {
         double w = f / std::max(1.0, fc), q = qOf(res), k = 1 / q, w2 = w * w;
@@ -53,15 +56,18 @@ public:
             default: return lp2(k);
         }
     }
+    static double magnitudeShown(int type, double fc, double res, double f) { return magnitude(type, fc, res, f) * ((type == FiltLP12 || type == FiltLP24 || type == FiltHP) ? resComp(qOf(res)) : 1.0); }
     // beatPos = host position in quarter notes (or < 0 when the transport is stopped: the LFO then runs free at bpm)
     void process(float& l, float& r, double beatPos, double bpm) {
         // drive
         if (p.drive > 0.05) { double g = std::pow(10.0, p.drive / 20), comp = 1 / std::sqrt(g);
             l = (float) (std::tanh(l * g) * comp); r = (float) (std::tanh(r * g) * comp); }
         // smooth parameters (log-cutoff)
-        const double a = 1 - std::exp(-1 / (0.005 * sr));             // 5 ms: fast enough to feel the knob
-        smCut += (std::log2(std::max(20.0, p.cutoff)) - smCut) * a; smRes += (p.res - smRes) * a;
-        wet += (target() - wet) * a;
+        // v2.8: 2-stage 35 ms glide on the knobs: a 128-step MIDI knob turns into one smooth sweep (no zipper / steps)
+        const double a = 1 - std::exp(-1 / (0.0175 * sr)), aw = 1 - std::exp(-1 / (0.02 * sr));
+        smCut1 += (std::log2(std::max(20.0, p.cutoff)) - smCut1) * a; smCut += (smCut1 - smCut) * a;
+        smRes1 += (p.res - smRes1) * a; smRes += (smRes1 - smRes) * a;
+        wet += (target() - wet) * aw;
         // modulation
         double ph;
         if (beatPos >= 0) ph = beatPos / lfoBeats(p.lfoRate);
@@ -74,8 +80,10 @@ public:
         curFc = fc; curQ = q; curRes = smRes;
         if (wet > 1e-5) {
             float dl = l, dr = r;
-            // soft saturation after the filter: loud resonance growls instead of exploding
-            float fl = (float) (2.5 * std::tanh(filt(l, 0, fc, q) / 2.5)), fr = (float) (2.5 * std::tanh(filt(r, 1, fc, q) / 2.5));
+            // v2.8: clean - linear below 1.0, a gentle knee only on loud resonant peaks (was a hard 2.5*tanh on everything)
+            auto knee = [](double v) { double a = std::fabs(v); return a < 1.0 ? v : std::copysign(1.0 + 0.5 * std::tanh((a - 1.0) / 0.5), v); };
+            const double rc = (p.type == FiltLP12 || p.type == FiltLP24 || p.type == FiltHP) ? resComp(q) : 1.0;
+            float fl = (float) knee(filt(l, 0, fc, q) * rc), fr = (float) knee(filt(r, 1, fc, q) * rc);
             l = (float) (dl + (fl - dl) * wet); r = (float) (dr + (fr - dr) * wet);
         }
         if (std::fabs(p.width - 1) > 1e-4) { double m = 0.5 * (l + r), s = 0.5 * (l - r) * p.width; l = (float) (m + s); r = (float) (m - s); }
@@ -125,6 +133,6 @@ private:
         }
     }
     double sr = 44100; ShapeParams p; bool inited = false; Svf st[4]; struct Lad { double s[4] = {}, y[4] = {}, prevIn = 0; } lad[2]; double curFc = 16000, curQ = 0.707, curRes = 0;
-    double env = 0, wet = 0, smCut = 14.3, smRes = 0, freePhase = 0, shVal = 0, lastLfo = 0; int64_t lastCycle = -1;
+    double env = 0, wet = 0, smCut = 14.3, smRes = 0, smCut1 = 14.3, smRes1 = 0, freePhase = 0, shVal = 0, lastLfo = 0; int64_t lastCycle = -1;
 };
 } // namespace shamanfx

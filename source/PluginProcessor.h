@@ -45,7 +45,7 @@ public:
     int currentPreset() const;
     void selectPreset(int index);                     // loads the preset's sound settings into the knobs
     shamanfx::SoundParams currentSound() const;       // what the knobs say right now
-    void preview() { if (previewWant.load() <= mainVersion.load()) previewWant = mainVersion.load(); previewRequest = true; }
+    void preview() { previewWant = std::max(previewWant.load(), renderVersion.load()); previewRequest = true; }   // v2.8: waits for the sound you just asked for (NEW SOUND / NEW NOTES used to play the old one first)
     void stopAll() { stopRequest = true; }
     void previewPad(int p) { padPreviewMask |= (1 << p); }
     void releasePad(int p) { padReleaseMask |= (1 << p); }
@@ -58,11 +58,13 @@ public:
     std::set<int> favourites, hidden, disliked;      // favourites = ♥ (liked), disliked = ✕
     void toggleFavourite(int p); void toggleHidden(int p); void toggleDisliked(int p); void toggleLiked(int p);
     juce::File exportRatings();
-    juce::File exportMidi();                          // the current pattern as a .mid clip (nullptr file if none)
+    juce::File exportMidi();
+    static juce::File exportFile(const juce::String& legalName);   // a new, never-overwritten file in Documents/SHAMAN FX/Exports                          // the current pattern as a .mid clip (nullptr file if none)
     std::atomic<bool> hasNotes { false };
     int rootMidi() const;
-    std::pair<int, int> activeCounts() const { int a = 0, b = 0; for (auto& v : voices) a += v.active; for (auto& h : hitVoices) b += h.active; return { a, b }; }   // tools
-    std::shared_ptr<const shamanfx::Stereo> hitCopy() { std::lock_guard<std::mutex> l(bufLock); return hitBuf; }   // tools / tests                             // the key's root in octave 3 (Ableton C3 = 60): F# -> 66
+    bool loopWanted(int preset) const;               // v2.8 LOOP on and the preset is not a transition
+    std::pair<int, int> activeCounts() const { int a = 0, b = 0; for (auto& v : voices) a += v.active; for (auto& k : keyVoices) b += k.active; return { a, b }; }   // tools
+    std::shared_ptr<const shamanfx::Stereo> hitCopy(int note = -1);   // tools / tests: the rendered key note (-1 = root)                             // the key's root in octave 3 (Ableton C3 = 60): F# -> 66
     std::array<std::atomic<int>, numPads> padFlash {};
     std::atomic<int> mainFlash { 0 };
     std::atomic<bool> rendering { false }, hasPattern { true };   // hasPattern: the current sound has notes NEW NOTES can change
@@ -79,12 +81,22 @@ private:
     shamanfx::SoundParams padSound(int pad) const;
 
     static constexpr int kXfade = 1024, kLoopXf = 1536;
-    struct Voice { Buffer buf, old; size_t pos = 0, oldPos = 0, played = 0, minLen = 0; int xf = 0, xfLen = 1024; float gain = 0, env = 1, relStep = 0, relSoft = 0; bool active = false, release = false, pendingRelease = false, loop = false, equalPower = false, isB = false; int source = -1, note = -1; };
+    struct Voice { Buffer buf, old; size_t pos = 0, oldPos = 0, played = 0, minLen = 0; int xf = 0, xfLen = 1024; float gain = 0, env = 1, relStep = 0, relSoft = 0; bool active = false, release = false, pendingRelease = false, loop = false, equalPower = false, isB = false, seamless = false; int source = -1, note = -1; };
     std::array<Voice, 16> voices;
-    Buffer hitBuf;                                    // PLAY BY KEYS: one hit/note of the current sound (root)
     std::vector<shamanfx::Gen::NoteOut> patternNotes; // DRAG MIDI: the current pattern as notes
-    struct HitVoice { Buffer buf; double pos = 0, rate = 1; float gain = 0, env = 1, rel = 0; int note = -1; bool active = false; };
-    std::array<HitVoice, 24> hitVoices;
+    // v2.8 PLAY BY KEYS: a bank of real notes (each key rendered by the engine at its pitch) + an instrument-style voice engine
+    struct KeyNote { shamanfx::Stereo a; size_t loopA = 0, loopB = 0; bool loop = false; int note = 60; };
+    using KeyBuf = std::shared_ptr<const KeyNote>;
+    static KeyBuf makeKeyNote(shamanfx::Stereo&& h, int note, double sr);
+    void renderKeyBank(shamanfx::Gen& g, int want);
+    std::array<KeyBuf, 128> keyBank, bankView;        // keyBank: written by the render thread (bufLock); bankView: the audio thread's copy
+    struct KeyVoice { KeyBuf kn, old; double pos = 0, oldPos = 0, rate = 1, oldRate = 1, pitch = 60, target = 60, glideStep = 0, env = 0, relCoef = 0.999;
+                      int xf = 0, xfLen = 1, stage = 0, note = -1; float gain = 0; bool active = false; uint64_t age = 0; };
+    std::array<KeyVoice, 24> keyVoices; std::array<int, 128> held {}; int heldCount = 0; uint64_t keyAge = 0;
+    double kAtkStep = 0.01, kDecCoef = 0.999, kSus = 1, kRelCoef = 0.999, kGlideSec = 0.08, kSr = 44100; int kMode = 0;
+    KeyBuf nearestKey(int note) const;
+    void keyNoteOn(int note, float g); void keyNoteOff(int note); void renderKeySample(float& l, float& r); void keysStopAll();
+    void keyXf(KeyVoice& v, const KeyBuf& nk, double newPos, double xfSec);
     Buffer mainBuf, mainBufB; std::array<Buffer, numPads> padBuf, padBufB;   // B = a second take (other seed): held sounds alternate A/B so the loop never repeats itself
     std::mutex bufLock;                               // guards swapping the shared_ptrs (never held while rendering)
     std::atomic<int> renderVersion { 1 }; int renderedVersion = 0;

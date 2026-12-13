@@ -3,7 +3,7 @@
 #include <thread>
 using namespace juce;
 int main(int argc, char** argv) {
-    ScopedJuceInitialiser_GUI gui; ShamanFXProcessor p; const double sr = 44100; const int bs = 512;
+    setvbuf(stdout, nullptr, _IONBF, 0); ScopedJuceInitialiser_GUI gui; ShamanFXProcessor p; const double sr = 44100; const int bs = 512;
     p.setPlayConfigDetails(0, 2, sr, bs); p.prepareToPlay(sr, bs);
     AudioBuffer<float> buf(2, bs); MidiBuffer midi;
     auto runFor = [&](double sec, std::vector<float>* rec) { int n = (int) (sec * sr / bs); for (int i = 0; i < n; ++i) { buf.clear(); p.processBlock(buf, midi); if (rec) for (int k = 0; k < bs; ++k) rec->push_back(0.5f * (buf.getSample(0, k) + buf.getSample(1, k))); } };
@@ -39,13 +39,74 @@ int main(int argc, char** argv) {
                 for (size_t i = 0; i < n && a + i < rec.size(); ++i) { double s0 = rec[a + i] * (0.5 - 0.5 * std::cos(2 * MathConstants<double>::pi * i / n)) + w * s1 - s2; s2 = s1; s1 = s0; }
                 double m = s1 * s1 + s2 * s2 - w * s1 * s2; if (m > best) { best = m; bf = fq; } }
             double pk = 0; for (auto v : rec) pk = std::max(pk, (double) std::abs(v)); return std::make_pair(bf, pk); };
-        { auto hb = p.hitCopy(); std::vector<float> x(hb->L.begin(), hb->L.end()); x.resize(std::max<size_t>(x.size(), 20000)); size_t n = std::min<size_t>(16384, hb->size()); double best = 0, bf = 0;
+        for (int t = 0; t < 200 && !p.hitCopy(); ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); }
+        if (auto hb = p.hitCopy()) { std::vector<float> x(hb->L.begin(), hb->L.end()); x.resize(std::max<size_t>(x.size(), 20000)); size_t n = std::min<size_t>(16384, hb->size()); double best = 0, bf = 0;
           for (double fq = 60; fq < 2500; fq += 0.25) { double w = 2 * std::cos(2 * MathConstants<double>::pi * fq / sr), s1 = 0, s2 = 0; for (size_t i = 0; i < n; ++i) { double s0 = x[i] * (0.5 - 0.5 * std::cos(2 * MathConstants<double>::pi * i / n)) + w * s1 - s2; s2 = s1; s1 = s0; }
             double m = s1 * s1 + s2 * s2 - w * s1 * s2; if (m > best) { best = m; bf = fq; } }
           { File f("/tmp/hitbuf.raw"); f.deleteFile(); FileOutputStream o(f); o.write(hb->L.data(), hb->size() * sizeof(float)); }
           printf("hitBuf: %zu samples (%.2f s) at sampleRateA %.0f, peak %.2f Hz\n", hb->size(), hb->size() / sr, sr, bf); }
         auto a = pitchOf(p.rootMidi()), b = pitchOf(p.rootMidi() + 7);
         printf("PLAY BY KEYS: root %.1f Hz (peak %.2f), +7 semitones %.1f Hz -> interval %.2f semitones (root vs F#: %.2f)\n", a.first, a.second, b.first, 12 * std::log2(b.first / a.first), 12 * std::log2(a.first / (440.0 * std::pow(2.0, (p.rootMidi() - 69) / 12.0))));
+        return 0; }
+    if (argc > 1 && String(argv[1]) == "loop") {           // v2.8 LOOP: PLAY loops seamlessly, exported WAV = exact bars, seam inaudible
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        p.selectPreset(find(argc > 2 ? argv[2] : "Glass Pad Soft")); set("length", argc > 3 ? (float) atoi(argv[3]) : 1.0f); set("loop", 1);
+        for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (!p.rendering.load()) break; }
+        const double bars = p.currentSound().lengthBars, len = bars * 240.0 / p.bpm();
+        std::vector<float> rec; p.preview(); runFor(len * 3.2, &rec); p.stopAll(); runFor(0.3, &rec);
+        int w = (int) (len / (bars * 4) * sr); double mn = 1e9, mx = 0; for (size_t i = (size_t) (0.3 * sr); i + (size_t) w <= (size_t) (len * 3 * sr); i += (size_t) w) { double e = 0; for (int k = 0; k < w; ++k) e += rec[i + (size_t) k] * rec[i + (size_t) k]; e = std::sqrt(e / w); mn = std::min(mn, e); mx = std::max(mx, e); }
+        printf("%s, LOOP %g bars (%.2f s): PLAY for 3 loops - beat-level range %.1f dB (min %.4f, max %.4f), still sounding at the end: %s\n", argv[2] ? argv[2] : "", bars, len, 20 * std::log10(mx / std::max(1e-9, mn)), mn, mx, rec[(size_t) (len * 3.1 * sr)] != 0 ? "yes" : "no");
+        auto f = p.renderToWavFile(); WavAudioFormat wav; std::unique_ptr<AudioFormatReader> r(wav.createReaderFor(f.createInputStream().release(), true));
+        AudioBuffer<float> x(2, (int) r->lengthInSamples); r->read(&x, 0, (int) r->lengthInSamples, 0, true, true);
+        const int n = x.getNumSamples(); double seam = std::abs(x.getSample(0, 0) - x.getSample(0, n - 1)), st = 0; for (int i = 1; i < n; ++i) st = std::max(st, (double) std::abs(x.getSample(0, i) - x.getSample(0, i - 1)));
+        auto rmsW = [&](int a, int b) { double e = 0; for (int i = a; i < b; ++i) e += x.getSample(0, i) * x.getSample(0, i); return std::sqrt(e / (b - a)); };
+        printf("  WAV %s: %.4f bars, seam step %.4f (largest step inside %.4f), first/last 1/8 vs middle: %.1f / %.1f dB\n", f.getFileName().toRawUTF8(), n / r->sampleRate * p.bpm() / 240.0, seam, st,
+               20 * std::log10(rmsW(0, n / 8) / rmsW(n * 7 / 16, n * 9 / 16)), 20 * std::log10(rmsW(n * 7 / 8, n) / rmsW(n * 7 / 16, n * 9 / 16)));
+        return 0; }
+    if (argc > 1 && String(argv[1]) == "keys2") {          // v2.8: real notes per key, envelope, sustain loop, glide
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        p.selectPreset(find(argc > 2 ? argv[2] : "Kalimba Deep")); set("key", 6); set("playkeys", 1);
+        const int root = p.rootMidi();
+        for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (!p.rendering.load() && p.hitCopy(root + 24) && p.hitCopy(root - 24)) break; }
+        auto yin = [&](const std::vector<float>& x, size_t a, size_t n) {      // f0 by the YIN difference function, 50 - 1500 Hz
+            int tmin = (int) (sr / 1500), tmax = (int) (sr / 50); std::vector<double> d((size_t) tmax + 1, 0.0);
+            for (int tau = 1; tau <= tmax; ++tau) { double s = 0; for (size_t i = 0; i < n; ++i) { double q = x[a + i] - x[a + i + (size_t) tau]; s += q * q; } d[(size_t) tau] = s; }
+            double run = 0; std::vector<double> c(d.size(), 1.0); for (int tau = 1; tau <= tmax; ++tau) { run += d[(size_t) tau]; c[(size_t) tau] = d[(size_t) tau] * tau / std::max(1e-12, run); }
+            int best = -1; for (int tau = tmin; tau < tmax; ++tau) if (c[(size_t) tau] < 0.15 && c[(size_t) tau] < c[(size_t) tau + 1]) { best = tau; break; }
+            if (best < 0) { double mv = 9; for (int tau = tmin; tau < tmax; ++tau) if (c[(size_t) tau] < mv) { mv = c[(size_t) tau]; best = tau; } }
+            double y0 = c[(size_t) best - 1], y1 = c[(size_t) best], y2 = c[(size_t) best + 1], den = y0 - 2 * y1 + y2, off = std::abs(den) > 1e-12 ? 0.5 * (y0 - y2) / den : 0;
+            return sr / (best + off); };
+        // pitch shift between two snippets = the log-frequency spectrum shift (10-cent steps) that lines them up best (works for chords too)
+        auto logSpec = [&](const std::vector<float>& x, size_t a, size_t n) { std::vector<double> v; for (int k = 0; k < 720; ++k) { double fq = 80 * std::pow(2.0, k / 120.0), w = 2 * std::cos(2 * MathConstants<double>::pi * fq / sr), s1 = 0, s2 = 0;
+                for (size_t i = 0; i < n && a + i < x.size(); ++i) { double s0 = x[a + i] * (0.5 - 0.5 * std::cos(2 * MathConstants<double>::pi * i / n)) + w * s1 - s2; s2 = s1; s1 = s0; }
+                v.push_back(std::log(1e-9 + std::sqrt(std::max(0.0, s1 * s1 + s2 * s2 - w * s1 * s2)))); } return v; };
+        auto shiftOf = [&](const std::vector<double>& r, const std::vector<double>& q) { double best = -1e30; int bs2 = 0;
+            for (int sh = -170; sh <= 170; ++sh) { double c = 0; int m = 0; for (int k = 0; k < 720; ++k) { int j = k + sh; if (j < 0 || j >= 720) continue; c += r[(size_t) k] * q[(size_t) j]; ++m; }
+                double mr = 0, mq = 0; c /= std::max(1, m); (void) mr; (void) mq; if (c > best) { best = c; bs2 = sh; } } return bs2 / 10.0; };
+        auto len30 = [&](const std::shared_ptr<const shamanfx::Stereo>& h) { double pk = 0; for (auto v : h->L) pk = std::max(pk, (double) std::abs(v)); size_t last = 0;
+            for (size_t i = 0; i < h->size(); ++i) if (std::abs(h->L[i]) > pk * 0.0316) last = i; return last / sr; };
+        printf("preset %s, root %d\n", argv[2] ? argv[2] : "", root);
+        double f0r = 0;
+        for (int d : { -12, -5, 0, 7, 12 }) { auto h = p.hitCopy(root + d); if (!h) { printf("  %+d: not rendered\n", d); continue; }
+            std::vector<float> x(h->L.begin(), h->L.end()); size_t a = std::min(x.size() / 4, (size_t) (0.15 * sr)); double f = x.size() > a + 6000 ? yin(x, a, 2048) : 0; if (d == 0) f0r = f;
+            static std::vector<double> rs; std::vector<double> ls = logSpec(x, a, 8192); if (d == 0) rs = ls;
+            printf("  key %+3d: rendered note %.2f s long (to -30 dB), yin f0 %.1f Hz, spectrum shift from root %s\n", d, len30(h), f, rs.empty() || d == 0 ? "-" : String(shiftOf(rs, ls), 1).toRawUTF8()); }
+        auto play = [&](int note, double hold, double after, std::vector<float>& rec) { midi.addEvent(MidiMessage::noteOn(1, note, (uint8) 100), 0); runFor(bs / sr, &rec); midi.clear(); runFor(hold, &rec);
+            midi.addEvent(MidiMessage::noteOff(1, note), 0); runFor(bs / sr, &rec); midi.clear(); runFor(after, &rec); };
+        auto rmsAt = [&](const std::vector<float>& x, double t) { size_t a = (size_t) (t * sr), w = (size_t) (0.05 * sr); double e = 0; for (size_t i = a; i < a + w && i < x.size(); ++i) e += x[i] * x[i]; return std::sqrt(e / (double) w); };
+        { std::vector<float> rec; play(root, 3.0, 1.0, rec); double r1 = rmsAt(rec, 0.5), r2 = rmsAt(rec, 2.0), r3 = rmsAt(rec, 2.9), r4 = rmsAt(rec, 3.9);
+          printf("  HOLD 3 s: level at 0.5 s %.3f, 2.0 s %.3f, 2.9 s %.3f; 0.9 s after release %.4f (loop %s)\n", r1, r2, r3, r4, p.hitCopy(root) ? "yes/no see level" : "?"); }
+        set("katk", 0.5f); { std::vector<float> rec; play(root, 1.0, 0.5, rec); printf("  ATTACK 500 ms: level at 50 ms %.3f vs 600 ms %.3f\n", rmsAt(rec, 0.03), rmsAt(rec, 0.6)); } set("katk", 0.002f);
+        set("keymode", 2); set("glide", 0.25f); runFor(0.3, nullptr);
+        { std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 100), 0); runFor(bs / sr, &rec); midi.clear(); runFor(0.6, &rec);
+          midi.addEvent(MidiMessage::noteOn(1, root + 7, (uint8) 100), 0); runFor(bs / sr, &rec); midi.clear(); runFor(0.8, &rec);
+          midi.addEvent(MidiMessage::noteOff(1, root + 7), 0); midi.addEvent(MidiMessage::noteOff(1, root), 0); runFor(bs / sr, &rec); midi.clear(); runFor(0.5, &rec);
+          printf("  LEGATO + GLIDE 250 ms, root -> +7 at 0.61 s: pitch (semitones from root) ");
+          auto base = logSpec(rec, (size_t) (0.3 * sr), 4096);
+          for (double t : { 0.45, 0.62, 0.70, 0.78, 0.86, 0.95, 1.2 }) printf("%.2fs:%+.1f  ", t, shiftOf(base, logSpec(rec, (size_t) (t * sr), 4096)));
+          printf("\n"); }
         return 0; }
     int padIdx = argc > 1 ? atoi(argv[1]) : 0;
     auto report = [&](const char* what, const std::vector<float>& x) {

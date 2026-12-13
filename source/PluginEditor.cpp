@@ -130,13 +130,12 @@ void Pad::mouseDown(const MouseEvent&) {
 void DragButton::paint(Graphics& g) {
     auto r = getLocalBounds().toFloat().reduced(0.5f);
     g.setColour(isMouseOver() ? Colour(0xff201d29) : panelHi); g.fillRoundedRectangle(r, 3); g.setColour(isMouseOver() ? gold : lineHi); g.drawRoundedRectangle(r, 3, 1);
-    bool off = midi && !proc.hasNotes.load(); g.setFont(caps(11.0f)); g.setColour(off ? faint : text);
+    bool off = false; g.setFont(caps(11.0f)); g.setColour(off ? faint : text);
     g.drawFittedText(midi ? "DRAG MIDI" : "DRAG WAV", getLocalBounds().reduced(6, 2), Justification::centred, 1);
 }
 void DragButton::mouseDrag(const MouseEvent& e) {
     if (dragging || e.getDistanceFromDragStart() < 6) return;
     dragging = true;
-    if (midi && !proc.hasNotes.load()) { dragging = false; return; }
     auto f = midi ? proc.exportMidi() : proc.renderToWavFile();
     if (f.existsAsFile()) shamanape::dragFileToHost(f, this);   // Explorer-style drag on the UI thread (see NativeDrag.h)
     dragging = false;
@@ -261,7 +260,8 @@ Panel::Panel(ShamanFXProcessor& p)
       volume(p.apvts, "volume", "VOLUME", 50),
       cutoff(p.apvts, "cutoff", "CUTOFF", 54), res(p.apvts, "res", "RESONANCE", 46), drive(p.apvts, "drive", "DRIVE", 46),
       lfoDepth(p.apvts, "lfodepth", "LFO DEPTH", 46), envAmt(p.apvts, "envamt", "ENV AMT", 46, true), envDecay(p.apvts, "envdecay", "ENV DECAY", 46),
-      width(p.apvts, "width", "WIDTH", 46), drag(p), dragMidi(p, true) {
+      width(p.apvts, "width", "WIDTH", 46), glide(p.apvts, "glide", "GLIDE", 40), kAtk(p.apvts, "katk", "ATTACK", 40), kDec(p.apvts, "kdec", "DECAY", 40),
+      kSus(p.apvts, "ksus", "SUSTAIN", 40), kRel(p.apvts, "krel", "RELEASE", 40), drag(p), dragMidi(p, true) {
     setLookAndFeel(&lnf);
     emblem = ImageCache::getFromMemory(BinaryData::emblem_png, BinaryData::emblem_pngSize);
     famModel = std::make_unique<FamilyModel>(*this); preModel = std::make_unique<PresetModel>(*this);
@@ -270,7 +270,8 @@ Panel::Panel(ShamanFXProcessor& p)
     familyList.setRowHeight(22); presetList.setRowHeight(22);
     for (auto* c : std::initializer_list<Component*> { &categoryList, &familyList, &presetList, &search, &random, &showHidden, &octBox, &keyBox, &scaleBox, &lengthBox,
                                                       &psych, &tone, &space, &volume, &cutoff, &res, &drive, &lfoDepth, &envAmt, &envDecay, &width,
-                                                      &ftypeBox, &lfoRateBox, &lfoShapeBox, &reverse, &drag, &dragMidi, &playKeys, &stop, &oneshot, &prev, &next, &play, &fav, &nope, &hide, &sendRatings, &newNotes, &newSound, &sub, &assign })
+                                                      &ftypeBox, &lfoRateBox, &lfoShapeBox, &reverse, &drag, &dragMidi, &playKeys, &stop, &oneshot, &prev, &next, &play, &fav, &nope, &hide, &sendRatings, &newNotes, &newSound, &sub, &assign,
+                                                      &keyModeBox, &glide, &kAtk, &kDec, &kSus, &kRel, &loopBtn })
         addAndMakeVisible(c);
     search.setTextToShowWhenEmpty(String(CharPointer_UTF8("Search sounds\xe2\x80\xa6  e.g. jungle goa")), dim);
     search.setFont(sansFont(13.0f)); search.setIndents(8, 5);
@@ -305,11 +306,15 @@ Panel::Panel(ShamanFXProcessor& p)
     using CA = AudioProcessorValueTreeState::ComboBoxAttachment; using BA = AudioProcessorValueTreeState::ButtonAttachment;
     octAtt = std::make_unique<CA>(p.apvts, "octave", octBox); keyAtt = std::make_unique<CA>(p.apvts, "key", keyBox);
     scaleAtt = std::make_unique<CA>(p.apvts, "scale", scaleBox); lengthAtt = std::make_unique<CA>(p.apvts, "length", lengthBox);
+    keyModeBox.addItemList({ "POLY", "MONO", "LEGATO" }, 1); keyModeAtt = std::make_unique<CA>(p.apvts, "keymode", keyModeBox);
+    keyModeBox.setTooltip("POLY = chords. MONO = one note at a time. LEGATO = hold a key and press the next: it slides without a new attack (303 style)");
     ftypeAtt = std::make_unique<CA>(p.apvts, "ftype", ftypeBox); lfoRateAtt = std::make_unique<CA>(p.apvts, "lforate", lfoRateBox);
     lfoShapeAtt = std::make_unique<CA>(p.apvts, "lfoshape", lfoShapeBox);
     subAtt = std::make_unique<BA>(p.apvts, "sub", sub);
     oneshot.setClickingTogglesState(true); oneAtt = std::make_unique<BA>(p.apvts, "oneshot", oneshot);
     reverse.setClickingTogglesState(true); revAtt = std::make_unique<BA>(p.apvts, "reverse", reverse);
+    loopBtn.setClickingTogglesState(true); loopAtt = std::make_unique<BA>(p.apvts, "loop", loopBtn);
+    loopBtn.setTooltip("LOOP: the sound becomes a seamless loop of exactly LENGTH bars - no swell in, no fade out. Holding a pad or key keeps it going, PLAY loops until STOP, DRAG WAV exports the loop");
     playKeys.setClickingTogglesState(true); keysAtt = std::make_unique<BA>(p.apvts, "playkeys", playKeys);
     playKeys.setTooltip("ON: every key plays ONE note of this sound, tuned to the key - play it yourself or use DRAG MIDI. Pads stay pads.");
     dragMidi.setTooltip("Drag the notes of this sound into Ableton as a MIDI clip; with PLAY BY KEYS on, the plugin plays your edited clip");
@@ -322,7 +327,7 @@ Panel::Panel(ShamanFXProcessor& p)
 }
 Panel::~Panel() { setLookAndFeel(nullptr); categoryList.setModel(nullptr); familyList.setModel(nullptr); presetList.setModel(nullptr); }
 
-// Layout grid (W 1180 x H 700): header 0-76 | browser 16-556 x 88-504 | SOUND 568-1164 x 88-284 | SHAPE 568-1164 x 296-504 | pads + transport 16-1164 x 516-688
+// Layout grid (W 1180 x H 868; v2.8 KEYS row 740-856): header 0-76 | browser 16-556 x 88-504 | SOUND 568-1164 x 88-284 | SHAPE 568-1164 x 296-504 | pads + transport 16-1164 x 516-688
 void Panel::resized() {
     prev.setBounds(568, 18, 34, 44); next.setBounds(1130, 18, 34, 44);
     // browser 16..556 x 88..544
@@ -332,7 +337,7 @@ void Panel::resized() {
     int kx = 580; for (auto* k : { &psych, &tone, &space, &volume }) { k->setBounds(kx, 116, 84, 100); kx += 88; }
     keyBox.setBounds(944, 130, 64, 26); octBox.setBounds(1014, 130, 70, 26); lengthBox.setBounds(1090, 130, 64, 26);
     scaleBox.setBounds(944, 186, 140, 26);
-    sub.setBounds(944, 236, 46, 30); newNotes.setBounds(994, 236, 78, 30); newSound.setBounds(1076, 236, 78, 30); oneshot.setBounds(1090, 186, 64, 26);
+    loopBtn.setBounds(866, 236, 72, 30); sub.setBounds(944, 236, 46, 30); newNotes.setBounds(994, 236, 78, 30); newSound.setBounds(1076, 236, 78, 30); oneshot.setBounds(1090, 186, 64, 26);
     // SHAPE 568..1164 x 296..544: FILTER | MOTION | OUTPUT, graphs in the middle row
     ftypeBox.setBounds(580, 338, 126, 26);
     cutoff.setBounds(580, 436, 84, 106); res.setBounds(664, 442, 80, 100); drive.setBounds(744, 442, 80, 100);
@@ -344,6 +349,9 @@ void Panel::resized() {
     play.setBounds(876, 588, 92, 30); stop.setBounds(972, 588, 56, 30); playKeys.setBounds(1032, 588, 124, 30);
     drag.setBounds(876, 622, 138, 30); dragMidi.setBounds(1018, 622, 138, 30);
     fav.setBounds(876, 658, 56, 28); nope.setBounds(936, 658, 70, 28); hide.setBounds(1010, 658, 52, 28); assign.setBounds(1066, 658, 90, 28);
+    // v2.8 KEYS 16..1164 x 740..856: MODE + GLIDE | ATTACK DECAY SUSTAIN RELEASE | envelope picture | guide
+    keyModeBox.setBounds(28, 790, 120, 26); glide.setBounds(160, 766, 76, 88);
+    int ax = 256; for (auto* k : { &kAtk, &kDec, &kSus, &kRel }) { k->setBounds(ax, 766, 76, 88); ax += 78; }
 }
 
 void Panel::paint(Graphics& g) {
@@ -383,6 +391,26 @@ void Panel::paint(Graphics& g) {
     section({ 568, 88, 596, 196 }, "SOUND");
     section({ 568, 296, 596, 248 }, "SHAPE", String(CharPointer_UTF8("live  \xc2\xb7  instant")));
     section({ 16, 556, 1148, 172 }, String(CharPointer_UTF8("PADS  \xc2\xb7  MINILAB 1-8")), proc.apvts.getRawParameterValue("playkeys")->load() > 0.5f ? String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  keys = one note each, in tune")) : String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  other notes = current sound")));
+    section({ 16, 740, 1148, 116 }, String(CharPointer_UTF8("KEYS  \xc2\xb7  PLAY BY KEYS")),
+            proc.apvts.getRawParameterValue("playkeys")->load() > 0.5f ? String("on  -  every key plays a real note") : String("turn on PLAY BY KEYS to use"));
+    {   g.setFont(caps(9.5f)); g.setColour(gold.withAlpha(0.85f)); g.drawText("MODE", 28, 774, 120, 14, Justification::centredLeft);
+        g.setColour(line); g.fillRect(246.0f, 772.0f, 1.0f, 76.0f); g.fillRect(574.0f, 772.0f, 1.0f, 76.0f);
+        // envelope picture: A D S R, drawn from the knob values
+        auto v = [this](const char* id) { return (double) proc.apvts.getRawParameterValue(id)->load(); };
+        Rectangle<float> gr(586, 776, 300, 70); g.setColour(well); g.fillRoundedRectangle(gr, 3); g.setColour(line); g.drawRoundedRectangle(gr, 3, 1);
+        const double a = v("katk"), d = v("kdec"), su = v("ksus"), rl = v("krel"), hold = 0.6, total = a + d + hold + rl;
+        auto X = [&](double t) { return gr.getX() + 6 + (float) (t / total) * (gr.getWidth() - 12); }; auto Y = [&](double lv) { return gr.getBottom() - 6 - (float) lv * (gr.getHeight() - 12); };
+        Path pth; pth.startNewSubPath(X(0), Y(0)); pth.lineTo(X(a), Y(1));
+        for (int i = 1; i <= 24; ++i) { double t = d * i / 24.0; pth.lineTo(X(a + t), Y(su + (1 - su) * std::exp(-4.6 * t / d))); }
+        pth.lineTo(X(a + d + hold), Y(su));
+        for (int i = 1; i <= 24; ++i) { double t = rl * i / 24.0; pth.lineTo(X(a + d + hold + t), Y(su * std::exp(-6.9 * t / rl))); }
+        g.setColour(gold); g.strokePath(pth, PathStrokeType(1.6f));
+        g.setFont(monoFont(9.5f)); g.setColour(dim); g.drawText("A", (int) X(a * 0.5) - 5, (int) gr.getY() + 3, 10, 10, Justification::centred);
+        g.drawText("D", (int) X(a + d * 0.5) - 5, (int) gr.getY() + 3, 10, 10, Justification::centred); g.drawText("S", (int) X(a + d + hold * 0.5) - 5, (int) gr.getY() + 3, 10, 10, Justification::centred);
+        g.drawText("R", (int) X(a + d + hold + rl * 0.5) - 5, (int) gr.getY() + 3, 10, 10, Justification::centred);
+        g.setFont(sansFont(12.0f)); g.setColour(dim);
+        g.drawFittedText(String(CharPointer_UTF8("POLY = chords\nMONO = one note, GLIDE slides into it\nLEGATO = hold a key + press the next = 303 slide\nRELEASE = ring after you let go")),
+                         Rectangle<int>(900, 772, 252, 76), Justification::centredLeft, 4); }
     g.setFont(caps(9.5f)); g.setColour(dim);
     g.drawText("CATEGORY", 38, 154, 140, 14, Justification::centredLeft); g.drawText("FAMILY", 196, 154, 150, 14, Justification::centredLeft);
     g.drawText(searching() ? "RESULTS" : tab == kFav ? "LIKED" : "SOUND", 364, 154, 150, 14, Justification::centredLeft);
@@ -404,7 +432,7 @@ void Panel::paint(Graphics& g) {
         bool open = type <= 1 && knobFc >= 15900 && rs < 1e-4f && proc.apvts.getRawParameterValue("lfodepth")->load() < 1e-4f && std::abs(proc.apvts.getRawParameterValue("envamt")->load()) < 1e-4f;
         if (type == 5 && knobFc >= 15900 && rs < 1e-4f) open = true;
         double fc = open ? 20000.0 : (liveFc > 20 ? liveFc : knobFc);   // liveFc < 0 until audio runs
-        Path c; for (int i = 0; i <= 120; ++i) { double f = 30 * std::pow(20000.0 / 30, i / 120.0), m = open ? 1.0 : shamanfx::Shape::magnitude(type, fc, rs, f);
+        Path c; for (int i = 0; i <= 120; ++i) { double f = 30 * std::pow(20000.0 / 30, i / 120.0), m = open ? 1.0 : shamanfx::Shape::magnitudeShown(type, fc, rs, f);
             double db = jlimit(-36.0, 30.0, 20 * std::log10(m + 1e-9)); float x = gr.getX() + gr.getWidth() * i / 120.0f, y = gr.getY() + gr.getHeight() * (float) (0.62 - db / 66.0 * 0.95);
             y = jlimit(gr.getY() + 2, gr.getBottom() - 2, y); if (i == 0) c.startNewSubPath(x, y); else c.lineTo(x, y); }
         Path fill = c; fill.lineTo(gr.getRight(), gr.getBottom()); fill.lineTo(gr.getX(), gr.getBottom()); fill.closeSubPath();

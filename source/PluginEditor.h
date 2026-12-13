@@ -3,7 +3,7 @@
 #include "PluginProcessor.h"
 
 namespace fxui {
-constexpr int W = 1180, H = 740;
+constexpr int W = 1180, H = 868;
 
 class LnF : public juce::LookAndFeel_V4 {
 public:
@@ -66,13 +66,13 @@ private:
     ShamanFXProcessor& proc; LnF lnf; juce::Image emblem;
     juce::TextButton showHidden { "SHOW HIDDEN" }, prev { juce::String(juce::CharPointer_UTF8("\xe2\x97\x80")) }, next { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6")) },
         play { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6  PLAY")) }, fav { "LIKE" }, nope { "DISLIKE" }, hide { "HIDE" }, sendRatings { "SEND RATINGS" },
-        newNotes { "NEW NOTES" }, newSound { "NEW SOUND" }, sub { "SUB" }, assign { "ASSIGN PAD" }, stop { "STOP" }, playKeys { "PLAY BY KEYS" }, oneshot { "ONE SHOT" }, random { "RANDOM" }, reverse { "REVERSE" };
+        newNotes { "NEW NOTES" }, newSound { "NEW SOUND" }, sub { "SUB" }, assign { "ASSIGN PAD" }, stop { "STOP" }, playKeys { "PLAY BY KEYS" }, oneshot { "ONE SHOT" }, random { "RANDOM" }, reverse { "REVERSE" }, loopBtn { "LOOP" };
     juce::TextEditor search;
     juce::ListBox categoryList, familyList, presetList;
-    juce::ComboBox keyBox, octBox, scaleBox, lengthBox, ftypeBox, lfoRateBox, lfoShapeBox;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, octAtt, scaleAtt, lengthAtt, ftypeAtt, lfoRateAtt, lfoShapeAtt;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt, revAtt, keysAtt;
-    Knob psych, tone, space, volume, cutoff, res, drive, lfoDepth, envAmt, envDecay, width;
+    juce::ComboBox keyBox, octBox, scaleBox, lengthBox, ftypeBox, lfoRateBox, lfoShapeBox, keyModeBox;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, octAtt, scaleAtt, lengthAtt, ftypeAtt, lfoRateAtt, lfoShapeAtt, keyModeAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt, revAtt, keysAtt, loopAtt;
+    Knob psych, tone, space, volume, cutoff, res, drive, lfoDepth, envAmt, envDecay, width, glide, kAtk, kDec, kSus, kRel;
     DragButton drag, dragMidi;
     std::vector<std::unique_ptr<Pad>> pads;
     int tab = 0, family = 0, shownPreset = -1; bool syncing = false; juce::Random rng;

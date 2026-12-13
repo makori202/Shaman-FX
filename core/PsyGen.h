@@ -285,6 +285,7 @@ struct SoundParams {
     unsigned soundSeed = 0;
     bool oneHit = false;        // v2.6: render ONE hit/note of the family (PLAY BY KEYS)     // v2.6: 0 = the preset's own sound; otherwise NEW SOUND (the pattern stays)
     int octave = 0;         // -2 .. +2: shifts every note of the sound
+    int transpose = 0;      // v2.8: semitones (PLAY BY KEYS renders every key as a real note; 0 = as before)
     double tone = 0.6;      // brightness
     double space = 0.5;     // delay / reverb amount
     double bpm = 145;
@@ -301,6 +302,13 @@ struct Biquad { double b0=1,b1=0,b2=0,a1=0,a2=0,z1=0,z2=0;
         q.b0=(1+c)/2/a0; q.b1=-(1+c)/a0; q.b2=(1+c)/2/a0; q.a1=-2*c/a0; q.a2=(1-s)/a0; return q; }
     static Biquad lp(double fc, double sr) { Biquad q; double w=2*M_PI*std::min(fc,sr*0.45)/sr, c=std::cos(w), s=std::sin(w)/(2*0.7071), a0=1+s;
         q.b0=(1-c)/2/a0; q.b1=(1-c)/a0; q.b2=(1-c)/2/a0; q.a1=-2*c/a0; q.a2=(1-s)/a0; return q; }
+    static Biquad peak(double fc, double q, double db, double sr) { Biquad r; double A=std::pow(10,db/40), w=2*M_PI*std::min(fc,sr*0.45)/sr, al=std::sin(w)/(2*q), c=std::cos(w), a0=1+al/A;
+        r.b0=(1+al*A)/a0; r.b1=-2*c/a0; r.b2=(1-al*A)/a0; r.a1=-2*c/a0; r.a2=(1-al/A)/a0; return r; }
+    static Biquad shelf(double fc, double db, bool high, double sr) { Biquad r; double A=std::pow(10,db/40), w=2*M_PI*std::min(fc,sr*0.45)/sr, c=std::cos(w), al=std::sin(w)/2*std::sqrt(2.0), sA=2*std::sqrt(A)*al;
+        double b0,b1,b2,a0,a1,a2;
+        if (high) { b0=A*((A+1)+(A-1)*c+sA); b1=-2*A*((A-1)+(A+1)*c); b2=A*((A+1)+(A-1)*c-sA); a0=(A+1)-(A-1)*c+sA; a1=2*((A-1)-(A+1)*c); a2=(A+1)-(A-1)*c-sA; }
+        else { b0=A*((A+1)-(A-1)*c+sA); b1=2*A*((A-1)-(A+1)*c); b2=A*((A+1)-(A-1)*c-sA); a0=(A+1)+(A-1)*c+sA; a1=-2*((A-1)+(A+1)*c); a2=(A+1)+(A-1)*c-sA; }
+        r.b0=b0/a0; r.b1=b1/a0; r.b2=b2/a0; r.a1=a1/a0; r.a2=a2/a0; return r; }
     double operator()(double x) { double y=b0*x+z1; z1=b1*x-a1*y+z2; z2=b2*x-a2*y; return y; } };
 inline double blepSaw(double& ph, double f, double sr) { double dt = f / sr; ph += dt; if (ph >= 1) ph -= 1;
     double x = 2 * ph - 1, t = ph; if (t < dt) { t /= dt; x -= t + t - t * t - 1; } else if (t > 1 - dt) { t = (t - 1) / dt; x -= t * t + t + t + 1; } return x; }
@@ -316,7 +324,7 @@ public:
         prng.seed(sp.patternSeed * 2654435761u + sp.family * 40503u + 99u); srng.seed(sp.soundSeed * 2246822519u + sp.family * 3266489917u + 7u);
         beat = 60.0 / p.bpm; bar = 4 * beat; s16 = beat / 4;
         N = (size_t)(p.lengthBars * bar * sr);
-        mono.assign(N, 0.0); L.assign(N, 0.0); R.assign(N, 0.0); stereoDone = false;
+        mono.assign(N, 0.0); L.assign(N, 0.0); R.assign(N, 0.0); stereoDone = false; delayBeats = 0.75;
         switch (p.family) {
             case Bubbles: bubbles(); break;       case Lasers: lasers(); break;
             case AlienTalk: alienTalk(); break;   case AcidSquiggle: acid(); break;
@@ -657,6 +665,7 @@ public:
         }
         if (!stereoDone) { L = mono; R = mono; }
         psychLayer();
+        if (p.soundSeed) colourLayer();
         delayAndSpace();
         return finish();
     }
@@ -665,7 +674,7 @@ private:
     double note(int degree, int octave) const {   // degree in the chosen scale, octave 1 = sub range
         const auto& st = scaleSteps(p.scale); int n = (int)st.size();
         int o = octave + p.octave + (int)std::floor((double)degree / n); int d = ((degree % n) + n) % n;
-        int midi = 12 * (o + 1) + p.key + st[d];
+        int midi = 12 * (o + 1) + p.key + p.transpose + st[d];
         return 440.0 * std::pow(2.0, (midi - 69) / 12.0); }
     // Randomness (v2.6). Every draw consumes the main stream exactly as before, so with patternSeed = soundSeed = 0 every preset
     // renders bit-for-bit as it always did. rnd/rndi = SOUND decisions, prnd/prndi = PATTERN decisions (which steps, which notes).
@@ -682,7 +691,7 @@ private:
         for (size_t i = 0; i < a && i < s.size(); ++i) s[i] *= (double)i / a;
         for (size_t i = 0; i < b && i < s.size(); ++i) s[s.size() - 1 - i] *= (double)i / b; }
     double ps() const { return p.psych; }
-    double om_() const { return std::pow(2.0, p.octave); }   // octave multiplier for noise-based sounds
+    double om_() const { return p.transpose ? std::pow(2.0, p.octave + p.transpose / 12.0) : std::pow(2.0, p.octave); }   // octave multiplier for noise-based sounds
 
     // ---- families (each writes `mono`, or L/R directly and sets stereoDone)
     void bubbles() {
@@ -1178,7 +1187,7 @@ private:
         stereoDone = true; delayFb = 0.1;
     }
     void stutter() {
-        for (int b = 0; b < p.lengthBars * 4; ++b) { if (prnd() > 0.55 + 0.35 * ps()) continue; int reps = 2 + rndi(0, 2 + (int)(4 * ps())); double f = note(rndi(0, 6), 4);
+        for (int b = 0; b < p.lengthBars * 4; ++b) { if (prnd() > 0.55 + 0.35 * ps()) continue; int reps = 2 + prndi(0, 2 + (int)(4 * ps())); double f = note(prndi(0, 6), 4);
             for (int r = 0; r < reps; ++r) { double step = s16 / (1 << std::min(3, r / 2)), dur = step * 0.7; std::vector<double> s(at(dur)); double ph = 0;
                 for (size_t i = 0; i < s.size(); ++i) { double t = i / sr; ph += 2 * M_PI * f * (1 + 0.1 * r * ps()) / sr; s[i] = (std::tanh(3 * std::sin(ph)) * 0.6 + 0.4 * noise()) * std::exp(-t / (dur * 0.5)); }
                 fade(s, at(0.0005), at(0.004)); double t0 = b * 4 * s16; for (int q = 0; q < r; ++q) t0 += s16 / (1 << std::min(3, q / 2)); add(mono, at(t0), s, 0.8); } }
@@ -2332,7 +2341,7 @@ private:
         delayFb = 0.2 + 0.2 * ps(); reverbAmt = 0.12;
     }
     void delayThrow() {                 // one hit thrown into a tempo delay whose feedback climbs toward self-oscillation, with wow and HP/LP in the loop
-        std::vector<double> src(at(0.25)); double ph = 0, f = note(rndi(0, 6), 4); int kind = rndi(0, 2);
+        std::vector<double> src(at(0.25)); double ph = 0, f = note(rndi(0, 6), 4); int kind = rndi(0, 2); if (p.soundSeed && kind == 2) kind = 0;   // NEW SOUND: the saw source screams in the self-oscillating loop
         for (size_t i = 0; i < src.size(); ++i) { double t = i / sr; ph += 2 * M_PI * f * (kind == 1 ? 1 + 2 * std::exp(-t / 0.02) : 1) / sr;
             src[i] = (kind == 0 ? std::sin(ph + 2 * std::sin(ph * 3.5) * std::exp(-t / 0.05)) : kind == 1 ? std::sin(ph) : blepSaw(ph, f, sr) * 0.6) * std::exp(-t / 0.07); }
         fade(src, at(0.001), at(0.02));
@@ -2513,7 +2522,7 @@ private:
         std::vector<NoteEv> ev; int deg = prndi(lo, hi); std::vector<int> pat(16); for (int k = 0; k < 16; ++k) pat[(size_t) k] = k == 0 || prnd() < dens;
         std::vector<int> dg(16); for (int k = 0; k < 16; ++k) { deg = stepwise ? std::clamp(deg + prndi(-2, 2), lo, hi) : prndi(lo, hi); dg[(size_t) k] = deg; }
         int steps = (int) std::round(total() / step);
-        if (p.oneHit) return { { 0.0, 0, std::max(step, beat) } };   // PLAY BY KEYS: one root note
+        if (p.oneHit) return { { 0.0, 0, std::max(step, bar * 0.8) } };   // PLAY BY KEYS: one long root note (v2.8: long enough to hold / sustain)
         for (int k = 0; k < steps; ++k) { if (!pat[(size_t) (k % 16)]) continue; int nx = k + 1; while (nx < steps && !pat[(size_t) (nx % 16)]) ++nx;
             ev.push_back({ k * step, dg[(size_t) (k % 16)], (nx - k) * step });
             notesOut.push_back({ k * step, semisOf(dg[(size_t) (k % 16)]), (nx - k) * step * 0.9, k % 4 == 0 ? 1.0f : 0.8f }); }
@@ -2682,7 +2691,7 @@ private:
             for (int k = 0; k < 4; ++k) { ph[k] += 2 * M_PI * note(k * 2, 3) * (1 + x * (0.5 + ps())) / sr; y += std::sin(ph[k]) / (k + 1); }
             s[i] = y * (0.6 + 0.4 * std::sin(2 * M_PI * 8 * t)) * std::min(1.0, x * 6); }
         panAdd(s, 0, 0.5, 0.6); reverbAmt = 0.3; delayFb = 0.25; }
-    void sfMorse() { stereoInit(); double f = note(0, 5); grid(s16, 0.55, [&](int k, double t) { (void) k; double d = rnd() < 0.35 ? s16 * 2.2 : s16 * 0.7;
+    void sfMorse() { stereoInit(); double f = note(0, 5); grid(s16, 0.55, [&](int k, double t) { (void) k; double d = prnd() < 0.35 ? s16 * 2.2 : s16 * 0.7;
             std::vector<double> s(at(d)); double ph = 0; for (size_t i = 0; i < s.size(); ++i) { ph += 2 * M_PI * f / sr; s[i] = std::sin(ph); } fade(s, at(0.003), at(0.003)); panAdd(s, t, 0.5, 0.5); });
         reverbAmt = 0.2; delayFb = 0.35; }
     void sfSatellite() { stereoInit(); for (double t = 0; t < total() - 0.1; t += beat * (ps() > 0.5 ? 1 : 2)) { auto s = toneBurst(note(rndi(0, 4), 6), note(rndi(0, 4), 6), 0.3, 0, 0.12);
@@ -2968,7 +2977,7 @@ private:
     void smoothGate() { Biquad b = Biquad::lp(8000, sr); for (auto& v : mono) v = b(v); }
     void delayAndSpace() {
         double amount = p.space;                                   // SPACE 0 = dry and close, 1 = long ping-pong + big reverb
-        size_t D = at(beat * 0.75); double fb = std::min(0.82, (0.15 + delayFb) * 1.5 * amount); double mix = 0.75 * amount;
+        size_t D = at(beat * delayBeats); double fb = std::min(0.82, (0.15 + delayFb) * 1.5 * amount); double mix = 0.75 * amount;
         std::vector<double> dl(D, 0.0), dr(D, 0.0); size_t w = 0;
         Biquad lpL = Biquad::lp(5000, sr), lpR = Biquad::lp(5000, sr);
         for (size_t i = 0; i < N; ++i) { double ol = dl[w], orr = dr[w];
@@ -2993,6 +3002,41 @@ private:
             double vl = bl[i0] * (1 - fr) + bl[i1] * fr, vr = br[i0] * (1 - fr) + br[i1] * fr; w = (w + 1) % bl.size();
             double mix = 0.7 * amt;
             L[i] = (1 - mix) * vl + mix * (vl + pl) * 0.7; R[i] = (1 - mix) * vr + mix * (vr + pr) * 0.7; }
+    }
+    // v2.8 NEW SOUND colour: every family gets a new character (the notes and rhythm are never touched - this runs after them).
+    // Two of six tasteful characters, picked and tuned by the sound seed; plus a different echo time and room.
+    void colourLayer() {
+        std::mt19937 c(p.soundSeed * 2654435761u + 12345u); auto u = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(c); };
+        int first = (int) (u(0, 6)), second = (first + 1 + (int) u(0, 5)) % 6;
+        auto hfShare = [&] { Biquad a = Biquad::hp(2500, sr), b2 = Biquad::hp(2500, sr); double e = 0, t = 0; for (size_t i = 0; i < N; i += 2) { double x = b2(a(L[i])); e += x * x; t += L[i] * L[i]; } return t > 0 ? e / t : 0.0; };
+        const double hf0 = hfShare(); const auto L0 = L, R0 = R;
+        for (int pass = 0; pass < 2; ++pass) {
+        if (pass == 1) { L = L0; R = R0; first = 0; second = 3; }            // too bright? use warm + ensemble instead (never harsh)
+        static const double vowels[5][2] = { { 730, 1090 }, { 530, 1840 }, { 270, 2290 }, { 570, 840 }, { 440, 1020 } };
+        for (int ch : { first, second }) switch (ch) {
+            case 0: { double lo = u(1.5, 3.5), hi = -u(2, 5); Biquad a = Biquad::shelf(320, lo, false, sr), b = Biquad::shelf(320, lo, false, sr), d = Biquad::shelf(5000, hi, true, sr), e = Biquad::shelf(5000, hi, true, sr);
+                for (size_t i = 0; i < N; ++i) { L[i] = d(a(L[i])); R[i] = e(b(R[i])); } break; }                                     // warm
+            case 1: { double hi = u(2, 4); Biquad a = Biquad::shelf(6500, hi, true, sr), b = Biquad::shelf(6500, hi, true, sr), d = Biquad::shelf(250, -3, false, sr), e = Biquad::shelf(250, -3, false, sr);
+                for (size_t i = 0; i < N; ++i) { L[i] = a(d(L[i])); R[i] = b(e(R[i])); } break; }                                      // airy
+            case 2: { const double* v = vowels[(int) u(0, 5)]; double sh = u(0.85, 1.2), db = u(3, 6);
+                Biquad a = Biquad::peak(v[0] * sh, 3, db, sr), b = Biquad::peak(v[0] * sh, 3, db, sr), d = Biquad::peak(v[1] * sh, 4, db, sr), e = Biquad::peak(v[1] * sh, 4, db, sr);
+                for (size_t i = 0; i < N; ++i) { L[i] = d(a(L[i])); R[i] = e(b(R[i])); } break; }                                      // vocal formant
+            case 3: { double rate = u(0.2, 0.8), depth = u(0.002, 0.005), base = u(0.008, 0.016), mix = u(0.3, 0.5); size_t D = at(base + depth) + 4;
+                std::vector<double> bl(D, 0.0), br(D, 0.0); size_t w = 0;
+                for (size_t i = 0; i < N; ++i) { bl[w] = L[i]; br[w] = R[i]; double t = i / sr;
+                    auto tap = [&](std::vector<double>& b, double ph) { double d = (base + depth * std::sin(2 * M_PI * rate * t + ph)) * sr, rp = (double) w - d; while (rp < 0) rp += (double) D;
+                        size_t i0 = (size_t) rp % D, i1 = (i0 + 1) % D; double fr = rp - std::floor(rp); return b[i0] * (1 - fr) + b[i1] * fr; };
+                    double cl = tap(bl, 0), cr = tap(br, 1.9); L[i] = L[i] * (1 - 0.5 * mix) + cr * mix; R[i] = R[i] * (1 - 0.5 * mix) + cl * mix; w = (w + 1) % D; } break; }   // ensemble
+            case 4: { double drive = u(1.5, 3.0), mix = u(0.3, 0.55); Biquad a = Biquad::lp(9000, sr), b = Biquad::lp(9000, sr); double pk = 1e-9;
+                for (size_t i = 0; i < N; ++i) pk = std::max(pk, std::max(std::fabs(L[i]), std::fabs(R[i])));
+                for (size_t i = 0; i < N; ++i) { double xl = L[i] / pk, xr = R[i] / pk;
+                    L[i] = pk * ((1 - mix) * xl + mix * a(std::tanh(drive * xl) / std::tanh(drive))); R[i] = pk * ((1 - mix) * xr + mix * b(std::tanh(drive * xr) / std::tanh(drive))); } break; }   // tape grit
+            default: { double f = u(500, 2500), q = u(0.7, 1.5); Biquad a = Biquad::peak(f, q, -u(4, 8), sr), b = Biquad::peak(f * 1.12, q, -u(4, 8), sr);
+                for (size_t i = 0; i < N; ++i) { L[i] = a(L[i]); R[i] = b(R[i]); } break; }                                            // hollow / notched
+        }
+        if (pass == 0) { double hf1 = hfShare(); if (!(hf1 > std::max(0.25, 1.8 * hf0))) break; } }
+        static const double times[4] = { 0.5, 0.75, 1.0, 1.5 }; delayBeats = times[(int) u(0, 4)];
+        reverbAmt = std::clamp(reverbAmt + u(-0.12, 0.15), 0.0, 0.8); delayFb = std::clamp(delayFb + u(-0.1, 0.1), 0.05, 0.6);
     }
     void reverb(std::vector<double>& x, double mix, double size) {
         static const int cd[] = { 1557, 1617, 1491, 1422, 1277, 1356 }; static const double cg[] = { .84, .83, .85, .86, .87, .86 };
@@ -3028,6 +3072,6 @@ private:
         return o;
     }
     double sr; SoundParams p; std::mt19937 rng, prng, srng; double beat = 0.41, bar = 1.65, s16 = 0.1; size_t N = 0;
-    std::vector<double> mono, L, R; bool stereoDone = false; double delayFb = 0.3, reverbAmt = 0.0, openQ = 1.0;
+    std::vector<double> mono, L, R; bool stereoDone = false; double delayFb = 0.3, reverbAmt = 0.0, openQ = 1.0, delayBeats = 0.75;
 };
 } // namespace shamanfx

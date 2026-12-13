@@ -25,6 +25,8 @@ Every sound is synthesised (no samples), in the key of your track and synced to 
 - **Stop / loop**: HOLD mode (default) loops a sound seamlessly while a key or pad is held and stops it on release; ONE SHOT plays it to the end; STOP silences everything; transport stop silences too.
 - **Favourites / Hidden** are remembered across all projects.
 
+v2.8: PLAY BY KEYS renders every key as a real note (engine `transpose`), KEYS panel (ADSR, POLY/MONO/LEGATO, glide), LOOP (seamless N-bar loops, `core/Loop.h`), cleaner SHAPE filter, NEW SOUND colour layer for every family, exports never overwrite (Documents/SHAMAN FX/Exports).
+
 Preset order and parameter IDs are permanent. Tests (`tests/test_fx.cpp`) render every preset at 44.1/48/96 kHz on Linux and Windows.
 See `INSTALL.he.md`.
 
