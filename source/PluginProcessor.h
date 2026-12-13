@@ -3,6 +3,7 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 #include "PresetBank.h"
 #include "Shape.h"
+#include "../core/VoiceChain.h"
 #include <array>
 #include <set>
 #include <memory>
@@ -81,7 +82,8 @@ private:
     shamanfx::SoundParams padSound(int pad) const;
 
     static constexpr int kXfade = 1024, kLoopXf = 1536;
-    struct Voice { Buffer buf, old; size_t pos = 0, oldPos = 0, played = 0, minLen = 0; int xf = 0, xfLen = 1024; float gain = 0, env = 1, relStep = 0, relSoft = 0; bool active = false, release = false, pendingRelease = false, loop = false, equalPower = false, isB = false, seamless = false; int source = -1, note = -1; };
+    struct Voice { Buffer buf, old; size_t pos = 0, oldPos = 0, played = 0, minLen = 0; int xf = 0, xfLen = 1024; float gain = 0, env = 1, relStep = 0, relSoft = 0; bool active = false, release = false, pendingRelease = false, loop = false, equalPower = false, isB = false, seamless = false; int source = -1, note = -1;
+                   shamanfx::VoiceChain ch; double adsr = 0; int astage = 0; };   // v2.9: own filter chain + amp A/D/S
     std::array<Voice, 16> voices;
     std::vector<shamanfx::Gen::NoteOut> patternNotes; // DRAG MIDI: the current pattern as notes
     // v2.8 PLAY BY KEYS: a bank of real notes (each key rendered by the engine at its pitch) + an instrument-style voice engine
@@ -91,11 +93,11 @@ private:
     void renderKeyBank(shamanfx::Gen& g, int want);
     std::array<KeyBuf, 128> keyBank, bankView;        // keyBank: written by the render thread (bufLock); bankView: the audio thread's copy
     struct KeyVoice { KeyBuf kn, old; double pos = 0, oldPos = 0, rate = 1, oldRate = 1, pitch = 60, target = 60, glideStep = 0, env = 0, relCoef = 0.999;
-                      int xf = 0, xfLen = 1, stage = 0, note = -1; long since = 0; float gain = 0; bool active = false; uint64_t age = 0; };
+                      int xf = 0, xfLen = 1, stage = 0, note = -1; long since = 0; float gain = 0; bool active = false; uint64_t age = 0; shamanfx::VoiceChain ch; };
     std::array<KeyVoice, 24> keyVoices; std::array<int, 128> held {}; int heldCount = 0; uint64_t keyAge = 0;
     double kAtkStep = 0.01, kDecCoef = 0.999, kSus = 1, kRelCoef = 0.999, kGlideSec = 0.08, kSr = 44100, kBeat = 18000; int kMode = 0;
     KeyBuf nearestKey(int note) const;
-    void keyNoteOn(int note, float g); void keyNoteOff(int note); void renderKeySample(float& l, float& r); void keysStopAll();
+    void keyNoteOn(int note, float g, float vel); void keyNoteOff(int note); void renderKeySample(float& l, float& r); void keysStopAll();
     void keyXf(KeyVoice& v, const KeyBuf& nk, double newPos, double xfSec);
     Buffer mainBuf, mainBufB; std::array<Buffer, numPads> padBuf, padBufB;   // B = a second take (other seed): held sounds alternate A/B so the loop never repeats itself
     std::mutex bufLock;                               // guards swapping the shared_ptrs (never held while rendering)
@@ -108,6 +110,8 @@ private:
     float volGain = 1.0f;
     shamanfx::Shape shape; bool shapeReady = false;
     shamanfx::ShapeParams shapeParams() const;
+    shamanfx::VoiceChainParams chainParams() const;   // v2.9 per-voice chain
+    shamanfx::VoiceChainParams vcpNow; double lfoOctNow = 0, bendSemis = 0, bendMul = 1;
     std::unique_ptr<juce::PropertiesFile> globalProps;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ShamanFXProcessor)
 };

@@ -259,9 +259,11 @@ Panel::Panel(ShamanFXProcessor& p)
     : proc(p), psych(p.apvts, "psych", "PSYCH", 50), tone(p.apvts, "tone", "TONE", 50), space(p.apvts, "space", "SPACE", 50),
       volume(p.apvts, "volume", "VOLUME", 50),
       cutoff(p.apvts, "cutoff", "CUTOFF", 54), res(p.apvts, "res", "RESONANCE", 46), drive(p.apvts, "drive", "DRIVE", 46),
-      lfoDepth(p.apvts, "lfodepth", "LFO DEPTH", 46), envAmt(p.apvts, "envamt", "ENV AMT", 46, true), envDecay(p.apvts, "envdecay", "ENV DECAY", 46),
+      lfoDepth(p.apvts, "lfodepth", "LFO DEPTH", 46), envAmt(p.apvts, "envamt", "AMOUNT", 40, true), envDecay(p.apvts, "envdecay", "DECAY", 40),
       width(p.apvts, "width", "WIDTH", 46), glide(p.apvts, "glide", "GLIDE", 40), kAtk(p.apvts, "katk", "ATTACK", 40), kDec(p.apvts, "kdec", "DECAY", 40),
-      kSus(p.apvts, "ksus", "SUSTAIN", 40), kRel(p.apvts, "krel", "RELEASE", 40), drag(p), dragMidi(p, true) {
+      kSus(p.apvts, "ksus", "SUSTAIN", 40), kRel(p.apvts, "krel", "RELEASE", 40),
+      fAtk(p.apvts, "fatk", "ATTACK", 40), fSus(p.apvts, "fsus", "SUSTAIN", 40), fRel(p.apvts, "frel", "RELEASE", 40), fKey(p.apvts, "fkey", "KEYTRACK", 46),
+      fVel(p.apvts, "fvel", "VEL > FILTER", 46), velAmp(p.apvts, "velamp", "VEL > VOL", 40), bendK(p.apvts, "bend", "BEND", 40), drag(p), dragMidi(p, true) {
     setLookAndFeel(&lnf);
     emblem = ImageCache::getFromMemory(BinaryData::emblem_png, BinaryData::emblem_pngSize);
     famModel = std::make_unique<FamilyModel>(*this); preModel = std::make_unique<PresetModel>(*this);
@@ -271,7 +273,7 @@ Panel::Panel(ShamanFXProcessor& p)
     for (auto* c : std::initializer_list<Component*> { &categoryList, &familyList, &presetList, &search, &random, &showHidden, &octBox, &keyBox, &scaleBox, &lengthBox,
                                                       &psych, &tone, &space, &volume, &cutoff, &res, &drive, &lfoDepth, &envAmt, &envDecay, &width,
                                                       &ftypeBox, &lfoRateBox, &lfoShapeBox, &reverse, &drag, &dragMidi, &playKeys, &stop, &oneshot, &prev, &next, &play, &fav, &nope, &hide, &sendRatings, &newNotes, &newSound, &sub, &assign,
-                                                      &keyModeBox, &glide, &kAtk, &kDec, &kSus, &kRel, &loopBtn })
+                                                      &keyModeBox, &glide, &kAtk, &kDec, &kSus, &kRel, &loopBtn, &fAtk, &fSus, &fRel, &fKey, &fVel, &velAmp, &bendK })
         addAndMakeVisible(c);
     search.setTextToShowWhenEmpty(String(CharPointer_UTF8("Search sounds\xe2\x80\xa6  e.g. jungle goa")), dim);
     search.setFont(sansFont(13.0f)); search.setIndents(8, 5);
@@ -342,7 +344,7 @@ void Panel::resized() {
     ftypeBox.setBounds(580, 338, 126, 26);
     cutoff.setBounds(580, 436, 84, 106); res.setBounds(664, 442, 80, 100); drive.setBounds(744, 442, 80, 100);
     lfoRateBox.setBounds(840, 338, 110, 26); lfoShapeBox.setBounds(956, 338, 110, 26);
-    lfoDepth.setBounds(840, 442, 76, 100); envAmt.setBounds(918, 442, 76, 100); envDecay.setBounds(996, 442, 76, 100);
+    lfoDepth.setBounds(840, 442, 76, 100); fKey.setBounds(918, 442, 76, 100); fVel.setBounds(996, 442, 76, 100);   // v2.9: keytrack + velocity > filter
     width.setBounds(1086, 442, 72, 100); reverse.setBounds(1086, 338, 72, 26);
     // pads + transport 16..1164 x 556..728
     for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(28 + i * 104, 588, 98, 128);
@@ -351,7 +353,9 @@ void Panel::resized() {
     fav.setBounds(876, 658, 56, 28); nope.setBounds(936, 658, 70, 28); hide.setBounds(1010, 658, 52, 28); assign.setBounds(1066, 658, 90, 28);
     // v2.8 KEYS 16..1164 x 740..856: MODE + GLIDE | ATTACK DECAY SUSTAIN RELEASE | envelope picture | guide
     keyModeBox.setBounds(28, 790, 120, 26); glide.setBounds(160, 766, 76, 88);
-    int ax = 256; for (auto* k : { &kAtk, &kDec, &kSus, &kRel }) { k->setBounds(ax, 766, 76, 88); ax += 78; }
+    int ax = 256; for (auto* k : { &kAtk, &kDec, &kSus, &kRel }) { k->setBounds(ax, 766, 74, 88); ax += 74; }                   // AMP
+    ax = 566; for (auto* k : { &envAmt, &fAtk, &envDecay, &fSus, &fRel }) { k->setBounds(ax, 766, 74, 88); ax += 74; }   // FILTER ENV (per note)
+    velAmp.setBounds(950, 766, 74, 88); bendK.setBounds(1024, 766, 74, 88);
 }
 
 void Panel::paint(Graphics& g) {
@@ -391,26 +395,23 @@ void Panel::paint(Graphics& g) {
     section({ 568, 88, 596, 196 }, "SOUND");
     section({ 568, 296, 596, 248 }, "SHAPE", String(CharPointer_UTF8("live  \xc2\xb7  instant")));
     section({ 16, 556, 1148, 172 }, String(CharPointer_UTF8("PADS  \xc2\xb7  MINILAB 1-8")), proc.apvts.getRawParameterValue("playkeys")->load() > 0.5f ? String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  keys = one note each, in tune")) : String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  other notes = current sound")));
-    section({ 16, 740, 1148, 116 }, String(CharPointer_UTF8("KEYS  \xc2\xb7  PLAY BY KEYS")),
-            proc.apvts.getRawParameterValue("playkeys")->load() > 0.5f ? String("on  -  every key plays a real note") : String("turn on PLAY BY KEYS to use"));
+    section({ 16, 740, 1148, 116 }, String(CharPointer_UTF8("VOICE  \xc2\xb7  EVERY NOTE ITS OWN ENVELOPES + FILTER")),
+            proc.apvts.getRawParameterValue("playkeys")->load() > 0.5f ? String("PLAY BY KEYS on") : String("PLAY BY KEYS off - keys play the whole sound"));
     {   g.setFont(caps(9.5f)); g.setColour(gold.withAlpha(0.85f)); g.drawText("MODE", 28, 774, 120, 14, Justification::centredLeft);
-        g.setColour(line); g.fillRect(246.0f, 772.0f, 1.0f, 76.0f); g.fillRect(574.0f, 772.0f, 1.0f, 76.0f);
-        // envelope picture: A D S R, drawn from the knob values
+        g.drawText("AMP ENVELOPE", 256, 760, 200, 12, Justification::centredLeft);
+        g.setColour(Colour(0xff3fd1c4)); g.drawText("FILTER ENVELOPE", 566, 760, 200, 12, Justification::centredLeft);
+        g.setColour(gold.withAlpha(0.85f)); g.drawText("PLAYING", 950, 760, 140, 12, Justification::centredLeft);
+        g.setColour(line); for (float x : { 246.0f, 556.0f, 940.0f, 1104.0f }) g.fillRect(x, 772.0f, 1.0f, 76.0f);
+        // live picture of both envelopes (amp gold, filter teal), drawn from the knob values
         auto v = [this](const char* id) { return (double) proc.apvts.getRawParameterValue(id)->load(); };
-        Rectangle<float> gr(586, 776, 300, 70); g.setColour(well); g.fillRoundedRectangle(gr, 3); g.setColour(line); g.drawRoundedRectangle(gr, 3, 1);
-        const double a = v("katk"), d = v("kdec"), su = v("ksus"), rl = v("krel"), hold = 0.6, total = a + d + hold + rl;
-        auto X = [&](double t) { return gr.getX() + 6 + (float) (t / total) * (gr.getWidth() - 12); }; auto Y = [&](double lv) { return gr.getBottom() - 6 - (float) lv * (gr.getHeight() - 12); };
-        Path pth; pth.startNewSubPath(X(0), Y(0)); pth.lineTo(X(a), Y(1));
-        for (int i = 1; i <= 24; ++i) { double t = d * i / 24.0; pth.lineTo(X(a + t), Y(su + (1 - su) * std::exp(-4.6 * t / d))); }
-        pth.lineTo(X(a + d + hold), Y(su));
-        for (int i = 1; i <= 24; ++i) { double t = rl * i / 24.0; pth.lineTo(X(a + d + hold + t), Y(su * std::exp(-6.9 * t / rl))); }
-        g.setColour(gold); g.strokePath(pth, PathStrokeType(1.6f));
-        g.setFont(monoFont(9.5f)); g.setColour(dim); g.drawText("A", (int) X(a * 0.5) - 5, (int) gr.getY() + 3, 10, 10, Justification::centred);
-        g.drawText("D", (int) X(a + d * 0.5) - 5, (int) gr.getY() + 3, 10, 10, Justification::centred); g.drawText("S", (int) X(a + d + hold * 0.5) - 5, (int) gr.getY() + 3, 10, 10, Justification::centred);
-        g.drawText("R", (int) X(a + d + hold + rl * 0.5) - 5, (int) gr.getY() + 3, 10, 10, Justification::centred);
-        g.setFont(sansFont(12.0f)); g.setColour(dim);
-        g.drawFittedText(String(CharPointer_UTF8("POLY = chords\nMONO = one note, GLIDE slides into it\nLEGATO = hold a key + press the next = 303 slide\nRELEASE = ring after you let go")),
-                         Rectangle<int>(900, 772, 252, 76), Justification::centredLeft, 4); }
+        Rectangle<float> gr(1110, 772, 48, 76); g.setColour(well); g.fillRoundedRectangle(gr, 3);
+        auto curve = [&](double a, double d, double su, double rl, Colour c) { const double hold = 0.6, total = a + d + hold + rl;
+            auto X = [&](double t) { return gr.getX() + 3 + (float) (t / total) * (gr.getWidth() - 6); }; auto Y = [&](double lv) { return gr.getBottom() - 4 - (float) lv * (gr.getHeight() - 8); };
+            Path pth; pth.startNewSubPath(X(0), Y(0)); pth.lineTo(X(a), Y(1));
+            for (int i = 1; i <= 16; ++i) { double t = d * i / 16.0; pth.lineTo(X(a + t), Y(su + (1 - su) * std::exp(-4.6 * t / d))); }
+            pth.lineTo(X(a + d + hold), Y(su)); for (int i = 1; i <= 16; ++i) { double t = rl * i / 16.0; pth.lineTo(X(a + d + hold + t), Y(su * std::exp(-6.9 * t / rl))); }
+            g.setColour(c); g.strokePath(pth, PathStrokeType(1.3f)); };
+        curve(v("katk"), v("kdec"), v("ksus"), v("krel"), gold); curve(v("fatk"), v("envdecay"), v("fsus"), v("frel"), Colour(0xff3fd1c4)); }
     g.setFont(caps(9.5f)); g.setColour(dim);
     g.drawText("CATEGORY", 38, 154, 140, 14, Justification::centredLeft); g.drawText("FAMILY", 196, 154, 150, 14, Justification::centredLeft);
     g.drawText(searching() ? "RESULTS" : tab == kFav ? "LIKED" : "SOUND", 364, 154, 150, 14, Justification::centredLeft);
@@ -432,7 +433,7 @@ void Panel::paint(Graphics& g) {
         bool open = type <= 1 && knobFc >= 15900 && rs < 1e-4f && proc.apvts.getRawParameterValue("lfodepth")->load() < 1e-4f && std::abs(proc.apvts.getRawParameterValue("envamt")->load()) < 1e-4f;
         if (type == 5 && knobFc >= 15900 && rs < 1e-4f) open = true;
         double fc = open ? 20000.0 : (liveFc > 20 ? liveFc : knobFc);   // liveFc < 0 until audio runs
-        Path c; for (int i = 0; i <= 120; ++i) { double f = 30 * std::pow(20000.0 / 30, i / 120.0), m = open ? 1.0 : shamanfx::Shape::magnitudeShown(type, fc, rs, f);
+        Path c; for (int i = 0; i <= 120; ++i) { double f = 30 * std::pow(20000.0 / 30, i / 120.0), m = open ? 1.0 : shamanfx::VoiceChain::magnitude(type, fc, rs, f);
             double db = jlimit(-36.0, 30.0, 20 * std::log10(m + 1e-9)); float x = gr.getX() + gr.getWidth() * i / 120.0f, y = gr.getY() + gr.getHeight() * (float) (0.62 - db / 66.0 * 0.95);
             y = jlimit(gr.getY() + 2, gr.getBottom() - 2, y); if (i == 0) c.startNewSubPath(x, y); else c.lineTo(x, y); }
         Path fill = c; fill.lineTo(gr.getRight(), gr.getBottom()); fill.lineTo(gr.getX(), gr.getBottom()); fill.closeSubPath();

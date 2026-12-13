@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ShamanFX VERSION 2.8.2)
+project(ShamanFX VERSION 2.9.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
@@ -8,9 +8,11 @@ endif()
 
 add_executable(test_fx tests/test_fx.cpp)
 add_executable(test_shape tests/test_shape.cpp)
+add_executable(test_voice tests/test_voice.cpp)
 enable_testing()
 add_test(NAME fx COMMAND test_fx)
 add_test(NAME shape COMMAND test_shape)
+add_test(NAME voice COMMAND test_voice)
 
 option(SHAMAN_BUILD_PLUGIN "Build the JUCE plugin" ON)
 if(SHAMAN_BUILD_PLUGIN)

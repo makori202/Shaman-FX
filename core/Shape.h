@@ -26,6 +26,7 @@ struct ShapeParams {
     double envAmt = 0;       // -1..1 = +-5 octaves, retriggered by every note
     double envDecay = 0.4;   // seconds
     double width = 1;        // 0 mono .. 2 extra wide
+    bool voiceMode = false;  // v2.9: drive + filter + envelope run per voice (VoiceChain); the master Shape only runs the LFO and WIDTH
     // the filter is "open" (bit-exact bypass) when it cannot change the sound
     bool filterOpen() const { return (type == FiltLP12 || type == FiltLP24 || type == FiltLadder) && cutoff >= 15900 && lfoDepth < 1e-4 && std::fabs(envAmt) < 1e-4 && res < 1e-4; }
 };
@@ -59,6 +60,11 @@ public:
     static double magnitudeShown(int type, double fc, double res, double f) { return magnitude(type, fc, res, f) * ((type == FiltLP12 || type == FiltLP24 || type == FiltHP) ? resComp(qOf(res)) : 1.0); }
     // beatPos = host position in quarter notes (or < 0 when the transport is stopped: the LFO then runs free at bpm)
     void process(float& l, float& r, double beatPos, double bpm) {
+        if (p.voiceMode) { double ph;                                       // v2.9: LFO (read by the voices) + WIDTH only
+            if (beatPos >= 0) ph = beatPos / lfoBeats(p.lfoRate); else { freePhase += bpm / 60.0 / lfoBeats(p.lfoRate) / sr; ph = freePhase; }
+            lastLfo = lfoAt(ph);
+            if (std::fabs(p.width - 1) > 1e-4) { double m = 0.5 * (l + r), s2 = 0.5 * (l - r) * p.width; l = (float) (m + s2); r = (float) (m - s2); }
+            return; }
         // drive
         if (p.drive > 0.05) { double g = std::pow(10.0, p.drive / 20), comp = 1 / std::sqrt(g);
             l = (float) (std::tanh(l * g) * comp); r = (float) (std::tanh(r * g) * comp); }

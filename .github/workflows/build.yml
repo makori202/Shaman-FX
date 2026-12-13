@@ -13,6 +13,10 @@ jobs:
         run: |
           g++ -O2 -std=c++17 tests/test_shape.cpp -o test_shape
           ./test_shape
+      - name: VOICE tests (per-note filter, ladder tuning, drive level, envelopes, keytrack, velocity)
+        run: |
+          g++ -O2 -std=c++17 tests/test_voice.cpp -o test_voice
+          ./test_voice
       - name: Render every preset (no NaN, no clipping, no clicks, risers rise)
         run: |
           g++ -O2 -std=c++17 tests/test_fx.cpp -o test_fx
@@ -25,9 +29,11 @@ jobs:
       - name: Configure
         run: cmake -B build -A x64
       - name: Build tests, plugin and UI snapshot tool
-        run: cmake --build build --config Release --target test_fx test_shape ShamanFX_VST3 ShamanFXSnapshot --parallel
+        run: cmake --build build --config Release --target test_fx test_shape test_voice ShamanFX_VST3 ShamanFXSnapshot --parallel
       - name: SHAPE tests on Windows (MSVC)
         run: build\Release\test_shape.exe
+      - name: VOICE tests on Windows (MSVC)
+        run: build\Release\test_voice.exe
       - name: Preset tests on Windows (MSVC)
         run: build\Release\test_fx.exe
       - name: UI screenshots

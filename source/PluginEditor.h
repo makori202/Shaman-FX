@@ -72,7 +72,7 @@ private:
     juce::ComboBox keyBox, octBox, scaleBox, lengthBox, ftypeBox, lfoRateBox, lfoShapeBox, keyModeBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, octAtt, scaleAtt, lengthAtt, ftypeAtt, lfoRateAtt, lfoShapeAtt, keyModeAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt, revAtt, keysAtt, loopAtt;
-    Knob psych, tone, space, volume, cutoff, res, drive, lfoDepth, envAmt, envDecay, width, glide, kAtk, kDec, kSus, kRel;
+    Knob psych, tone, space, volume, cutoff, res, drive, lfoDepth, envAmt, envDecay, width, glide, kAtk, kDec, kSus, kRel, fAtk, fSus, fRel, fKey, fVel, velAmp, bendK;
     DragButton drag, dragMidi;
     std::vector<std::unique_ptr<Pad>> pads;
     int tab = 0, family = 0, shownPreset = -1; bool syncing = false; juce::Random rng;

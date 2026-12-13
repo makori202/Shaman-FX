@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "../core/Loop.h"
+#include "../core/VoiceChain.h"
 #include "BinaryData.h"
 #include "PluginEditor.h"
 using namespace juce;
@@ -52,16 +53,26 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
     // v2.6: NEW NOTES / NEW SOUND (0 = the preset as it is)
     p.push_back(std::make_unique<AudioParameterInt>(ParameterID { "patternvar", 3 }, "New Notes", 0, 999, 0));
     p.push_back(std::make_unique<AudioParameterInt>(ParameterID { "soundvar", 3 }, "New Sound", 0, 999, 0));
-    p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "playkeys", 3 }, "Play By Keys", false));
+    p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "playkeys", 3 }, "Play By Keys", true));   // v2.9: on by default (the KEYS / filter envelope work right away)
     // v2.8: PLAY BY KEYS is a real instrument - amp envelope, voice mode, glide
     auto secs = AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return v < 1 ? String(roundToInt(v * 1000)) + " ms" : String(v, 2) + " s"; });
-    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "katk", 4 }, "Keys Attack", NormalisableRange<float>(0.001f, 2.0f, 0.0f, 0.3f), 0.002f, secs));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "katk", 4 }, "Keys Attack", NormalisableRange<float>(0.001f, 2.0f, 0.0f, 0.3f), 0.01f, secs));
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "kdec", 4 }, "Keys Decay", NormalisableRange<float>(0.01f, 4.0f, 0.0f, 0.35f), 0.4f, secs));
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "ksus", 4 }, "Keys Sustain", NormalisableRange<float>(0, 1), 1.0f, pct));
-    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "krel", 4 }, "Keys Release", NormalisableRange<float>(0.01f, 4.0f, 0.0f, 0.35f), 0.3f, secs));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "krel", 4 }, "Keys Release", NormalisableRange<float>(0.01f, 4.0f, 0.0f, 0.35f), 0.4f, secs));
     p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "loop", 4 }, "Loop", false));      // v2.8: seamless loops (hold + DRAG WAV)
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "keymode", 4 }, "Keys Mode", StringArray { "POLY", "MONO", "LEGATO" }, 0));
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "glide", 4 }, "Glide", NormalisableRange<float>(0.0f, 1.0f, 0.0f, 0.5f), 0.08f, secs));
+    // v2.9: filter envelope (with ATTACK), keytracking, velocity (the filter and envelope now run per note)
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "fatk", 5 }, "Filter Env Attack", NormalisableRange<float>(0.0005f, 4.0f, 0.0f, 0.3f), 0.005f, secs));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "fsus", 5 }, "Filter Env Sustain", NormalisableRange<float>(0, 1), 0.0f, pct));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "frel", 5 }, "Filter Env Release", NormalisableRange<float>(0.01f, 4.0f, 0.0f, 0.35f), 0.4f, secs));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "fkey", 5 }, "Filter Keytrack", NormalisableRange<float>(0, 1), 0.5f, pct));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "fvel", 5 }, "Velocity To Filter", NormalisableRange<float>(0, 1), 0.5f, pct));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "velamp", 5 }, "Velocity To Volume", NormalisableRange<float>(0, 24), 6.02f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(v, 1) + " dB"; })));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "bend", 5 }, "Pitch Bend Range", NormalisableRange<float>(0, 24, 1), 2.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(roundToInt(v)) + " st"; })));
     return { p.begin(), p.end() };
 }
 
@@ -69,7 +80,12 @@ shamanfx::ShapeParams ShamanFXProcessor::shapeParams() const {
     auto v = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); };
     shamanfx::ShapeParams s; s.type = (int) v("ftype"); s.cutoff = v("cutoff"); s.res = v("res"); s.drive = v("drive");
     s.lfoRate = (int) v("lforate"); s.lfoShape = (int) v("lfoshape"); s.lfoDepth = v("lfodepth"); s.envAmt = v("envamt"); s.envDecay = v("envdecay");
-    s.width = v("width"); return s;
+    s.width = v("width"); s.voiceMode = true; return s;
+}
+shamanfx::VoiceChainParams ShamanFXProcessor::chainParams() const {   // v2.9: the per-voice synth chain (same knobs as SHAPE + filter envelope)
+    auto v = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); };
+    shamanfx::VoiceChainParams c; c.type = (int) v("ftype"); c.cutoff = v("cutoff"); c.res = v("res"); c.drive = v("drive"); c.envAmt = v("envamt");
+    c.fA = v("fatk"); c.fD = v("envdecay"); c.fS = v("fsus"); c.fR = v("frel"); c.keytrack = v("fkey"); c.velFilt = v("fvel"); return c;
 }
 
 ShamanFXProcessor::ShamanFXProcessor()
@@ -129,7 +145,8 @@ void ShamanFXProcessor::selectPreset(int index) {        // message thread
         else if (c == shamanfx::CatRisers) ft = shamanfx::FiltHP;
         else if (c == shamanfx::CatAtmos || c == shamanfx::CatDark) ft = shamanfx::FiltLP24;
         set("ftype", (float) ft); set("cutoff", 16000.0f); set("res", 0); set("drive", 0); set("lforate", 4); set("lfoshape", 0); set("lfodepth", 0);
-        set("envamt", 0); set("envdecay", 0.4f); set("width", 1); set("reverse", 0); set("octave", 2); }
+        set("envamt", 0); set("envdecay", 0.4f); set("width", 1); set("reverse", 0); set("octave", 2);
+        set("fatk", 0.005f); set("fsus", 0); set("frel", 0.4f); }
     previewWant = renderVersion.load() + 1;                            // a preview waits for this preset's render
     // v2.5.1: LENGTH is yours - it stays when you browse. Only transitions (risers / impacts / downlifters / zaps) bring their own length,
     // because there the length IS the sound (e.g. "Noise Riser 8 Bars").
@@ -254,11 +271,12 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
             const Buffer& now = v.source < 0 ? (v.isB ? mainBufB : mainBuf) : (v.isB ? padBufB[(size_t) v.source] : padBuf[(size_t) v.source]);
             if (now && now != v.buf && v.xf == 0) { v.old = v.buf; v.oldPos = v.pos; v.buf = now; v.xf = v.xfLen = kXfade; } }
     }
-    auto startVoice = [this, hold](int t0, const Buffer& b, float gain, int source, int note) {
+    auto startVoice = [this, hold](int t0, const Buffer& b, float gain, int source, int note, float vel) {
         if (!b) return;
         Voice* slot = nullptr; for (auto& v : voices) if (!v.active) { slot = &v; break; }
         if (!slot) { slot = &voices[0]; for (auto& v : voices) if (v.played > slot->played) slot = &v; }   // steal the oldest
         *slot = Voice(); slot->buf = b; slot->gain = gain; slot->active = true; slot->source = source; slot->note = note; (void) t0;
+        slot->ch.prepare(sampleRateA.load()); slot->ch.noteOn(note >= 0 && source < 0 ? note : rootMidi(), vel, vcpNow);   // v2.9: own filter + envelope
         // v2.1.1: a tap plays a minimum length that suits the sound type; holding longer keeps it going (A/B takes, long crossfades).
         //   transitions (risers / impacts / downlifters / zaps): the whole sound, once
         //   beds (atmos, rain & water, underwater, forest, voices, horror): at least 6 s / 2 bars, 1.5 s fade-out
@@ -269,12 +287,12 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
         bool bed = cat == shamanfx::CatAtmos || cat == shamanfx::CatRain || cat == shamanfx::CatOcean || cat == shamanfx::CatForest || cat == shamanfx::CatVoices;
         const double srN = sampleRateA.load(), barSec = 240.0 / std::max(20.0, hostBpm.load());
         slot->minLen = transition ? b->size() : (size_t) (srN * (bed ? std::max(6.0, 2 * barSec) : std::max(3.0, barSec)));
-        slot->relSoft = 1.0f / ((bed ? 1.5f : transition ? 0.25f : 0.8f) * (float) srN);
+        slot->relSoft = 1.0f / (std::max((float) apvts.getRawParameterValue("krel")->load(), bed ? 1.5f : transition ? 0.25f : 0.8f) * (float) srN);   // v2.9: RELEASE knob lengthens it
         slot->loop = hold && note >= 0 && !transition;                  // held key or pad = seamless loop until released
         slot->seamless = loopWanted(preset) && b->size() > 0;               // v2.8 LOOP: the buffer itself is a seamless loop - just wrap around
         if (slot->seamless && note < 0) slot->loop = true;                 // PLAY with LOOP on: keeps looping until STOP
     };
-    struct Ev { int t; int kind; int note; float g; };                // kind: 0 on main, 1 on pad, 2 off, 3 preview
+    struct Ev { int t; int kind; int note; float g; float vel = 1.0f; };                // kind: 0 on main, 1 on pad, 2 off, 3 preview
     std::array<Ev, 64> evs; size_t ne = 0;
     auto push = [&](Ev e) { if (ne < evs.size()) evs[ne++] = e; };
     if (previewRequest.load() && lk.owns_lock() && mainVersion >= previewWant.load()) {   // wait until the NEW sound is ready
@@ -289,10 +307,12 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     for (const auto m : midi) {
         auto msg = m.getMessage(); int note = msg.getNoteNumber();
         const bool keysMode = apvts.getRawParameterValue("playkeys")->load() > 0.5f;
-        if (msg.isNoteOn()) { float g = 0.5f + 0.5f * msg.getVelocity() / 127.0f;
+        if (msg.isPitchWheel()) { bendSemis = (msg.getPitchWheelValue() - 8192) / 8192.0 * apvts.getRawParameterValue("bend")->load(); continue; }
+        if (msg.isNoteOn()) { const float vel = msg.getVelocity() / 127.0f;
+            const float g = 1.0f - (1.0f - Decibels::decibelsToGain(-apvts.getRawParameterValue("velamp")->load())) * (1.0f - vel);   // v2.9: 0-24 dB range (6 dB = as before)
             bool pad = note >= firstPadNote && note < firstPadNote + numPads;
-            if (keysMode && !pad) { push({ m.samplePosition, 4, note, g }); mainFlash = 6; }       // PLAY BY KEYS: one hit, tuned to the key
-            else { push({ m.samplePosition, pad ? 1 : 0, note, g }); if (pad) padFlash[(size_t) (note - firstPadNote)] = 6; else mainFlash = 6; } }
+            if (keysMode && !pad) { push({ m.samplePosition, 4, note, g, vel }); mainFlash = 6; }       // PLAY BY KEYS: one hit, tuned to the key
+            else { push({ m.samplePosition, pad ? 1 : 0, note, g, vel }); if (pad) padFlash[(size_t) (note - firstPadNote)] = 6; else mainFlash = 6; } }
         else if (msg.isNoteOff()) push({ m.samplePosition, keysMode && !(note >= firstPadNote && note < firstPadNote + numPads) ? 5 : 2, note, 0 });
         else if (msg.isAllNotesOff() || msg.isAllSoundOff()) { for (auto& v : voices) v.release = true; keysStopAll(); }
     }
@@ -305,7 +325,8 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     const float toneT = apvts.getRawParameterValue("tone")->load();
     const bool rev = apvts.getRawParameterValue("reverse")->load() > 0.5f;
     if (!shapeReady) { shape.prepare(sampleRateA.load()); shapeReady = true; }
-    shape.set(shapeParams());
+    shape.set(shapeParams()); vcpNow = chainParams();
+    const double lfoDepth = apvts.getRawParameterValue("lfodepth")->load();
     const double bpmNow = hostBpm.load(), beatsPerSample = bpmNow / 60.0 / sampleRateA.load();
     float* L = buffer.getWritePointer(0); float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
     const float relStep = 1.0f / (0.04f * (float) sampleRateA.load());     // 40 ms: STOP / transport stop
@@ -318,20 +339,21 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     size_t e = 0;
     for (int i = 0, nS = buffer.getNumSamples(); i < nS; ++i) {
         while (e < ne && evs[e].t <= i) { const Ev& ev = evs[e++];
-            if (ev.kind == 4) { keyNoteOn(ev.note, ev.g); continue; }          // PLAY BY KEYS note on / off
+            if (ev.kind == 4) { keyNoteOn(ev.note, ev.g, ev.vel); continue; }          // PLAY BY KEYS note on / off
             if (ev.kind == 5) { keyNoteOff(ev.note); continue; }
-            if (ev.kind == 0 || ev.kind == 3) { startVoice(i, mb, ev.g, -1, ev.note); shape.trigger(); }
-            else if (ev.kind == 1) { startVoice(i, pb[ev.note - firstPadNote], ev.g, ev.note - firstPadNote, ev.note); shape.trigger(); }
+            if (ev.kind == 0 || ev.kind == 3) startVoice(i, mb, ev.g, -1, ev.note, ev.vel);                 // v2.9: no global retrigger -
+            else if (ev.kind == 1) startVoice(i, pb[ev.note - firstPadNote], ev.g, ev.note - firstPadNote, ev.note, ev.vel);   // every note its own envelope
             else if (hold) for (auto& v : voices) if (v.active && v.note == ev.note && !v.release) {
                 if (v.played < v.minLen) v.pendingRelease = true;           // short tap: finish the minimum length first
-                else { v.release = true; v.relStep = v.relSoft > 0 ? v.relSoft : relSoft; } } }
+                else { v.release = true; v.relStep = v.relSoft > 0 ? v.relSoft : relSoft; v.ch.noteOff(); } } }
         volGain += (target - volGain) * 0.001f;
         toneS += (toneT - toneS) * 0.0015f;
         if ((i & 31) == 0) {   // TONE: 300 Hz (dark) to 18 kHz (open)
             double fc = 300.0 * std::pow(18000.0 / 300.0, (double) toneS); toneG = (float) std::tan(M_PI * std::min(fc, srd * 0.45) / srd); }
-        float l = 0, r = 0;
+        float l = 0, r = 0; lfoOctNow = 4.0 * lfoDepth * shape.lfoValue();      // the LFO moves every voice's cutoff (+-4 octaves)
+        bendMul = std::pow(2.0, bendSemis / 12.0);
         for (auto& v : voices) { if (!v.active) continue;
-            if (v.pendingRelease && v.played >= v.minLen) { v.pendingRelease = false; v.release = true; v.relStep = v.relSoft > 0 ? v.relSoft : relSoft; }
+            if (v.pendingRelease && v.played >= v.minLen) { v.pendingRelease = false; v.release = true; v.relStep = v.relSoft > 0 ? v.relSoft : relSoft; v.ch.noteOff(); }
             // v2.1.1 loop: well before the end (skipping the sound's own fade-out) blend over 0.4-2 s into the OTHER take (A <-> B),
             // entering it after its intro swell. Equal-power curve = no dip, no bump, no audible "restart".
             const size_t sz = v.buf->size(), loopXf = (size_t) jlimit(0.4 * srd, 2.0 * srd, 0.2 * (double) sz);
@@ -351,7 +373,11 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
                 if (v.old && v.oldPos < v.old->size()) { size_t op = rev ? v.old->size() - 1 - v.oldPos : v.oldPos; ol = v.old->L[op]; orr = v.old->R[op]; }
                 vl = vl * gNew + ol * gOld; vr = vr * gNew + orr * gOld; ++v.oldPos; if (--v.xf == 0) { v.old.reset(); v.equalPower = false; } }
             if (v.release) { v.env -= v.relStep > 0 ? v.relStep : relStep; if (v.env <= 0) { v.active = false; v.buf.reset(); v.old.reset(); continue; } }
-            l += vl * v.gain * v.env; r += vr * v.gain * v.env; ++v.pos; ++v.played; }
+            // v2.9: amp ATTACK / DECAY / SUSTAIN for pads and the main sound too, then the voice's own DRIVE -> FILTER (+ its envelope)
+            if (v.astage == 0) { v.adsr += kAtkStep; if (v.adsr >= 1) { v.adsr = 1; v.astage = 1; } } else v.adsr = kSus + (v.adsr - kSus) * kDecCoef;
+            v.ch.process(vl, vr, vcpNow, lfoOctNow);
+            const float ga = v.gain * v.env * (float) v.adsr;
+            l += vl * ga; r += vr * ga; ++v.pos; ++v.played; }
         { float kl = 0, kr = 0; renderKeySample(kl, kr); l += kl; r += kr; }
         // live TONE: 2-pole TPT low-pass, smooth under modulation
         auto lp = [&](float x, float* z) { float g = toneG, k = 1.414f, a1 = 1 / (1 + g * (g + k));
@@ -362,7 +388,11 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
         auto sc = [](float x) { float a = std::abs(x); return a < 0.9f ? x : std::copysign(0.9f + 0.099f * std::tanh((a - 0.9f) / 0.099f), x); };
         L[i] = sc(l); if (R) R[i] = sc(r); else L[i] = sc(0.5f * (l + r));
     }
-    lfoView = (float) shape.lfoValue(); cutoffView = (float) shape.currentCutoff();
+    lfoView = (float) shape.lfoValue();
+    {   double fc = -1; uint64_t newest = 0; size_t mostPlayed = SIZE_MAX;                // the GUI shows the cutoff of the newest sounding voice
+        for (auto& k : keyVoices) if (k.active && k.stage < 2 && k.age >= newest) { newest = k.age; fc = k.ch.cutoffNow(); }
+        if (fc < 0) for (auto& v : voices) if (v.active && !v.release && v.played < mostPlayed) { mostPlayed = v.played; fc = v.ch.cutoffNow(); }
+        cutoffView = (float) (fc > 0 ? fc : vcpNow.cutoff); }
 }
 
 File ShamanFXProcessor::renderToWavFile() {
@@ -370,11 +400,19 @@ File ShamanFXProcessor::renderToWavFile() {
     shamanfx::Gen g(48000); const bool lp = loopWanted(currentPreset());
     auto s = lp ? shamanfx::renderLoop(g, sp) : g.render(sp);
     if (apvts.getRawParameterValue("reverse")->load() > 0.5f) { std::reverse(s.L.begin(), s.L.end()); std::reverse(s.R.begin(), s.R.end()); }
-    { shamanfx::Shape sh; sh.prepare(48000); sh.set(shapeParams()); sh.reset(); if (!lp) sh.trigger();     // the file = what you hear (filter, LFO, env, drive, width)
-      const double bps = sp.bpm / 60.0 / 48000.0; float pk = 0;
-      if (lp) for (size_t i = 0; i < s.size(); ++i) { float a = s.L[i], b = s.R[i]; sh.process(a, b, i * bps, sp.bpm); }   // LOOP: one silent pass first, so the
-      for (size_t i = 0; i < s.size(); ++i) { sh.process(s.L[i], s.R[i], i * bps, sp.bpm); pk = std::max(pk, std::max(std::abs(s.L[i]), std::abs(s.R[i]))); }   // filter's state at the end = at the start
-      if (pk > 0.98f) { float g2 = 0.98f / pk; for (size_t i = 0; i < s.size(); ++i) { s.L[i] *= g2; s.R[i] *= g2; } } }
+    {   // v2.9: the file = what you hear when you press PLAY: the same voice chain (amp A/D/S, drive, filter + its envelope, keytrack at the
+        // root, full velocity), the same LFO and WIDTH. LOOP: one silent pass first, so the filter / envelope state at the end = at the start.
+        const double SR = 48000; shamanfx::Shape sh; sh.prepare(SR); sh.set(shapeParams()); sh.reset();
+        shamanfx::VoiceChain ch; ch.prepare(SR); const auto cp = chainParams(); ch.noteOn(rootMidi(), 1.0, cp);
+        auto v = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); };
+        const double atk = 1.0 / (std::max(0.001, v("katk")) * SR), dec = std::exp(-4.6 / (std::max(0.01, v("kdec")) * SR)), sus = v("ksus"), lfoDepth = v("lfodepth");
+        double adsr = lp ? sus : 0; int ast = lp ? 1 : 0;
+        const double bps = sp.bpm / 60.0 / SR; float pk = 0;
+        auto run = [&](float& a, float& b, size_t i) { if (!lp) { if (ast == 0) { adsr += atk; if (adsr >= 1) { adsr = 1; ast = 1; } } else adsr = sus + (adsr - sus) * dec; }
+            ch.process(a, b, cp, 4.0 * lfoDepth * sh.lfoValue()); a = (float) (a * adsr); b = (float) (b * adsr); sh.process(a, b, i * bps, sp.bpm); };
+        if (lp) for (size_t i = 0; i < s.size(); ++i) { float a = s.L[i], b = s.R[i]; run(a, b, i); }
+        for (size_t i = 0; i < s.size(); ++i) { run(s.L[i], s.R[i], i); pk = std::max(pk, std::max(std::abs(s.L[i]), std::abs(s.R[i]))); }
+        if (pk > 0.98f) { float g2 = 0.98f / pk; for (size_t i = 0; i < s.size(); ++i) { s.L[i] *= g2; s.R[i] *= g2; } } }
     String name = String(shamanfx::presets()[(size_t) currentPreset()].name) + " " + keyName(sp.key).replace("#", "sharp") + " " + String(roundToInt(sp.bpm)) + "bpm " + String(sp.lengthBars) + (sp.lengthBars == 1 ? " bar" : " bars") + (lp ? " loop" : "");
     name = File::createLegalFileName("SHAMAN FX - " + name + ".wav");
     auto f = exportFile(name);
@@ -486,10 +524,10 @@ void ShamanFXProcessor::keyXf(KeyVoice& v, const KeyBuf& nk, double newPos, doub
     v.rate = std::pow(2.0, (v.pitch - nk->note) / 12.0); v.xf = v.xfLen = std::max(1, (int) (xfSec * kSr));
 }
 void ShamanFXProcessor::keysStopAll() {
-    for (auto& k : keyVoices) if (k.active) { k.stage = 2; k.relCoef = std::exp(-6.9 / (0.04 * kSr)); }
+    for (auto& k : keyVoices) if (k.active) { k.stage = 2; k.relCoef = std::exp(-6.9 / (0.04 * kSr)); k.ch.noteOff(); }
     heldCount = 0;
 }
-void ShamanFXProcessor::keyNoteOn(int note, float g) {
+void ShamanFXProcessor::keyNoteOn(int note, float g, float vel) {
     note = jlimit(0, 127, note);
     KeyBuf kn = nearestKey(note); if (!kn) return;                  // nothing rendered yet (first ~30 ms after a change)
     const double fast = std::exp(-6.9 / (0.03 * kSr));
@@ -498,7 +536,7 @@ void ShamanFXProcessor::keyNoteOn(int note, float g) {
         KeyVoice* s = nullptr; for (auto& v : keyVoices) if (!v.active) { s = &v; break; }
         if (!s) { s = &keyVoices[0]; for (auto& v : keyVoices) if (v.age < s->age) s = &v; }
         *s = KeyVoice(); s->kn = kn; s->note = note; s->pitch = s->target = note; s->rate = std::pow(2.0, (note - kn->note) / 12.0);
-        s->gain = g; s->env = 0; s->stage = 0; s->active = true; s->age = ++keyAge; shape.trigger(); return; }
+        s->gain = g; s->env = 0; s->stage = 0; s->active = true; s->age = ++keyAge; s->ch.prepare(kSr); s->ch.noteOn(note, vel, vcpNow); return; }
     // MONO / LEGATO: one voice (voice 0); anything left over from POLY fades out
     for (size_t i = 1; i < keyVoices.size(); ++i) if (keyVoices[i].active && keyVoices[i].stage < 2) { keyVoices[i].stage = 2; keyVoices[i].relCoef = fast; }
     for (int i = 0; i < heldCount; ++i) if (held[(size_t) i] == note) { for (int j = i; j + 1 < heldCount; ++j) held[(size_t) j] = held[(size_t) j + 1]; --heldCount; break; }
@@ -512,17 +550,18 @@ void ShamanFXProcessor::keyNoteOn(int note, float g) {
     if (v.active && v.kn) { v.old = v.kn; v.oldPos = v.pos; v.oldRate = v.rate; v.xf = v.xfLen = std::max(1, (int) (0.008 * kSr)); }   // 8 ms: no click on retrigger
     else { v.old.reset(); v.xf = 0; v.env = 0; }
     v.kn = kn; v.pos = 0; v.note = note; v.target = note; v.pitch = from; v.glideStep = slide ? (note - from) / glideN : 0.0;
-    v.rate = std::pow(2.0, (v.pitch - kn->note) / 12.0); v.gain = g; v.stage = 0; v.active = true; v.age = ++keyAge; shape.trigger();
+    if (!v.active) v.ch.prepare(kSr);
+    v.rate = std::pow(2.0, (v.pitch - kn->note) / 12.0); v.gain = g; v.stage = 0; v.active = true; v.age = ++keyAge; v.ch.noteOn(note, vel, vcpNow);
 }
 void ShamanFXProcessor::keyNoteOff(int note) {
-    if (kMode == 0) { for (auto& v : keyVoices) if (v.active && v.note == note && v.stage < 2) { v.stage = 2; v.relCoef = kRelCoef; } return; }
+    if (kMode == 0) { for (auto& v : keyVoices) if (v.active && v.note == note && v.stage < 2) { v.stage = 2; v.relCoef = kRelCoef; v.ch.noteOff(); } return; }
     const bool wasTop = heldCount > 0 && held[(size_t) heldCount - 1] == note;
     for (int i = 0; i < heldCount; ++i) if (held[(size_t) i] == note) { for (int j = i; j + 1 < heldCount; ++j) held[(size_t) j] = held[(size_t) j + 1]; --heldCount; break; }
     KeyVoice& v = keyVoices[0]; if (!v.active || v.stage == 2) return;
     if (heldCount > 0) { if (wasTop) { const int back = held[(size_t) heldCount - 1], glideN = (int) (kGlideSec * kSr);   // back to the key still held
             v.note = back; v.target = back; if (glideN > 0) v.glideStep = (back - v.pitch) / glideN; else { v.pitch = back; v.glideStep = 0; v.rate = std::pow(2.0, (v.pitch - v.kn->note) / 12.0); } }
         return; }
-    v.stage = 2; v.relCoef = kRelCoef;
+    v.stage = 2; v.relCoef = kRelCoef; v.ch.noteOff();
 }
 void ShamanFXProcessor::renderKeySample(float& l, float& r) {
     auto rd = [](const KeyNote& k, double& pos, double rate, float& ol, float& orr) {
@@ -541,9 +580,9 @@ void ShamanFXProcessor::renderKeySample(float& l, float& r) {
         ++v.since;
         if (!v.kn->loop && v.stage < 2 && v.xf == 0) { const double endIn = ((double) v.kn->a.size() - 2 - v.pos) / std::max(1e-9, v.rate);
             if (v.since >= (long) kBeat && endIn <= 0.03 * kSr) { keyXf(v, v.kn, 0.0, 0.03); v.since = 0; } }
-        float vl, vr; const bool alive = rd(*v.kn, v.pos, v.rate, vl, vr);
+        float vl, vr; const bool alive = rd(*v.kn, v.pos, v.rate * bendMul, vl, vr);
         if (v.xf > 0) { const float w = (float) v.xf / (float) v.xfLen, gN = std::sin(0.5f * MathConstants<float>::pi * (1 - w)), gO = std::cos(0.5f * MathConstants<float>::pi * (1 - w));
-            float ol = 0, orr = 0; if (v.old) rd(*v.old, v.oldPos, v.oldRate, ol, orr);
+            float ol = 0, orr = 0; if (v.old) rd(*v.old, v.oldPos, v.oldRate * bendMul, ol, orr);
             vl = vl * gN + ol * gO; vr = vr * gN + orr * gO; if (--v.xf == 0) v.old.reset(); }
         else if (!alive) { if (v.stage < 2 && !v.kn->loop) { if (v.since >= (long) kBeat) { v.pos = 0; v.since = 0; } continue; }   // held: silent until the next beat
                            v.active = false; v.kn.reset(); continue; }
@@ -551,5 +590,6 @@ void ShamanFXProcessor::renderKeySample(float& l, float& r) {
             case 0: v.env += kAtkStep; if (v.env >= 1) { v.env = 1; v.stage = 1; } break;
             case 1: v.env = kSus + (v.env - kSus) * kDecCoef; break;
             default: v.env *= v.relCoef; if (v.env < 1e-4) { v.active = false; v.kn.reset(); v.old.reset(); continue; } }
+        v.ch.process(vl, vr, vcpNow, lfoOctNow);                                   // v2.9: this note's own DRIVE -> FILTER + envelope
         const float gg = v.gain * (float) v.env; l += vl * gg; r += vr * gg; }   // 2.8.2: same level as the dragged WAV (was -2 dB less)
 }

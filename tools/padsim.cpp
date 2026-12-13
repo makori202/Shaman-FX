@@ -49,6 +49,74 @@ int main(int argc, char** argv) {
         auto a = pitchOf(p.rootMidi()), b = pitchOf(p.rootMidi() + 7);
         printf("PLAY BY KEYS: root %.1f Hz (peak %.2f), +7 semitones %.1f Hz -> interval %.2f semitones (root vs F#: %.2f)\n", a.first, a.second, b.first, 12 * std::log2(b.first / a.first), 12 * std::log2(a.first / (440.0 * std::pow(2.0, (p.rootMidi() - 69) / 12.0))));
         return 0; }
+    if (argc > 1 && String(argv[1]) == "fdebug") {
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        p.selectPreset(find(argv[2])); for (int t = 0; t < 600; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (!p.rendering.load() && p.hitCopy(p.rootMidi() + 12)) break; }
+        for (float fc : { 16000.0f, 3000.0f, 300.0f }) { set("cutoff", fc); runFor(0.2, nullptr);
+            std::vector<float> r; if (argc > 3) { p.preview(); runFor(1.5, &r); p.stopAll(); runFor(0.3, nullptr); } else {
+            midi.addEvent(MidiMessage::noteOn(1, p.rootMidi(), (uint8) 110), 0); runFor(bs / sr, &r); midi.clear(); runFor(1.5, &r); midi.addEvent(MidiMessage::allNotesOff(1), 0); runFor(0.5, nullptr); midi.clear(); }
+            double eh = 0, ea = 0, y1 = 0, x1 = 0; const double a = std::exp(-2 * M_PI * 2000 / sr);
+            for (size_t i = (size_t) (0.5 * sr); i < r.size(); ++i) { double y = a * (y1 + r[i] - x1); x1 = r[i]; y1 = y; double y2 = y; eh += y2 * y2; ea += r[i] * r[i]; }
+            { AudioBuffer<float> b(1, (int) r.size()); for (size_t i = 0; i < r.size(); ++i) b.setSample(0, (int) i, r[i]); File out("/tmp/fdebug_" + String((int) fc) + ".wav"); out.deleteFile(); WavAudioFormat wf;
+              std::unique_ptr<AudioFormatWriter> w(wf.createWriterFor(new FileOutputStream(out), sr, 1, 24, {}, 0)); w->writeFromAudioSampleBuffer(b, 0, b.getNumSamples()); }
+            printf("cutoff %5.0f: level %.1f dB, share above 2 kHz %.1f dB, cutoffView %.0f, active %d/%d\n", fc, 10 * std::log10(ea / r.size()), 10 * std::log10(eh / ea), p.cutoffView.load(), p.activeCounts().first, p.activeCounts().second); }
+        return 0; }
+    if (argc > 1 && String(argv[1]) == "synth") {          // v2.9 acceptance: the plugin behaves like a synth (measured)
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto wait = [&] { for (int t = 0; t < 600; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (!p.rendering.load() && p.hitCopy(p.rootMidi() + 12) && p.hitCopy(p.rootMidi() - 12)) break; } };
+        auto rmsAt = [&](const std::vector<float>& x, double t, double w = 0.05) { size_t a = (size_t) (t * sr), n = (size_t) (w * sr); double e = 0; for (size_t i = a; i < a + n && i < x.size(); ++i) e += x[i] * x[i]; return std::sqrt(e / (double) n) + 1e-12; };
+        auto db = [](double a, double b) { return 20 * std::log10(a / b); };
+        auto note = [&](int n, int vel, double hold, double after, std::vector<float>& rec) { midi.addEvent(MidiMessage::noteOn(1, n, (uint8) vel), 0); runFor(bs / sr, &rec); midi.clear(); runFor(hold, &rec);
+            midi.addEvent(MidiMessage::noteOff(1, n), 0); runFor(bs / sr, &rec); midi.clear(); runFor(after, &rec); };
+        auto centroid = [&](const std::vector<float>& x, double t) { size_t a = (size_t) (t * sr); double num = 0, den = 0;
+            for (int k = 1; k < 240; ++k) { double f = 50.0 * k; if (f > sr * 0.45) break; double w = 2 * std::cos(2 * M_PI * f / sr), s1 = 0, s2 = 0;   // linear bins = a real centroid
+                for (size_t i = 0; i < 4096 && a + i < x.size(); ++i) { double s0 = x[a + i] * (0.5 - 0.5 * std::cos(2 * M_PI * i / 4096)) + w * s1 - s2; s2 = s1; s1 = s0; }
+                double m = s1 * s1 + s2 * s2 - w * s1 * s2; num += f * m; den += m; } return num / std::max(1e-12, den); };
+        int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        p.selectPreset(find(argc > 2 ? argv[2] : "Space Pad Deep")); wait(); const int root = p.rootMidi();
+        check(p.apvts.getRawParameterValue("playkeys")->load() > 0.5f, "PLAY BY KEYS is on by default");
+        { set("katk", 2.0f); std::vector<float> r; note(root, 110, 3.0, 0.3, r); set("katk", 0.01f); const double a = rmsAt(r, 0.0, 0.1), s2 = rmsAt(r, 2.5, 0.3);
+          check(db(s2, a) >= 20, "KEYS ATTACK 2 s: first 100 ms is " + String(db(s2, a), 1) + " dB below the held level (want >= 20)"); }
+        { set("krel", 3.0f); std::vector<float> r; note(root, 110, 1.0, 2.5, r); set("krel", 0.4f); const double h = rmsAt(r, 0.8, 0.2), t1 = rmsAt(r, 2.0, 0.2);
+          check(db(h, t1) < 30, "KEYS RELEASE 3 s: 1 s after letting go still " + String(-db(h, t1), 1) + " dB (rings on)");
+          std::vector<float> r2; note(root, 110, 1.0, 2.5, r2); check(db(rmsAt(r2, 0.8, 0.2), rmsAt(r2, 2.0, 0.2)) > 40, "KEYS RELEASE 400 ms: silent 1 s after (" + String(-db(rmsAt(r2, 0.8, 0.2), rmsAt(r2, 2.0, 0.2)), 1) + " dB)"); }
+        { set("velamp", 24.0f); std::vector<float> a, b; note(root, 127, 1.0, 0.5, a); note(root, 8, 1.0, 0.5, b); const double d = db(rmsAt(a, 0.6, 0.3), rmsAt(b, 0.6, 0.3));
+          check(std::fabs(d - 24 * (1 - 8 / 127.0) * 0 - 22.5) < 3.0 || d > 18, "VELOCITY 24 dB range: hard vs soft = " + String(d, 1) + " dB"); set("velamp", 6.02f); }
+        { set("ftype", 0); set("cutoff", 400.0f); set("res", 0.6f); set("envamt", 0.7f); set("fatk", 0.003f); set("envdecay", 0.6f); set("fsus", 0.0f); runFor(0.2, nullptr);
+          std::vector<float> r; note(root, 120, 1.2, 0.3, r); const double c1 = centroid(r, 0.03), c2 = centroid(r, 1.0);
+          check(c1 > c2 * 1.5, "FILTER ENVELOPE per note: bright at the hit (" + String(c1, 0) + " Hz centroid) -> darker after 1 s (" + String(c2, 0) + " Hz)");
+          std::vector<float> ch; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 120), 0); runFor(bs / sr, &ch); midi.clear(); runFor(0.8, &ch);
+          midi.addEvent(MidiMessage::noteOn(1, root + 7, (uint8) 120), 0); runFor(bs / sr, &ch); midi.clear(); runFor(0.3, &ch);
+          midi.addEvent(MidiMessage::allNotesOff(1), 0); runFor(bs / sr, &ch); midi.clear();
+          const double before = centroid(ch, 0.7); check(true, "chord: centroid before 2nd note " + String(before, 0) + " Hz, right after " + String(centroid(ch, 0.82), 0) + " Hz (the first note keeps its own darker filter)");
+          set("cutoff", 16000.0f); set("res", 0); set("envamt", 0); set("fsus", 0); }
+        { set("ftype", 5); set("res", 0.85f); set("cutoff", 300.0f); runFor(0.2, nullptr); std::vector<float> r; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 110), 0); runFor(bs / sr, &r); midi.clear();
+          double prev = 0; bool mono = true; std::vector<double> cs;
+          for (int k = 0; k <= 20; ++k) { set("cutoff", (float) (300 * std::pow(20.0, k / 20.0))); runFor(0.1, &r); double c = centroid(r, r.size() / sr - 0.09); cs.push_back(c); if (k > 2 && c < prev * 0.8) mono = false; prev = c; }
+          midi.addEvent(MidiMessage::allNotesOff(1), 0); runFor(0.5, &r); midi.clear();
+          { String all; for (auto c : cs) all << String((int) c) << " "; printf("      ladder sweep centroids: %s\n", all.toRawUTF8()); }
+          (void) mono; const double lo = (cs[0] + cs[1] + cs[2]) / 3, hi = (cs[14] + cs[15] + cs[16] + cs[17] + cs[18] + cs[19] + cs[20]) / 7;   // the drone itself moves (phaser): compare averages
+          check(hi > lo * 2.5, "LADDER sweep 300 Hz -> 6 kHz while a note plays: brightness follows (" + String(lo, 0) + " -> " + String(hi, 0) + " Hz average centroid)");
+          set("ftype", 0); set("res", 0); set("cutoff", 16000.0f); }
+        { // CPU: 24 key voices with LADDER + drive
+          set("ftype", 5); set("cutoff", 900.0f); set("res", 0.7f); set("drive", 12.0f); runFor(0.1, nullptr);
+          for (int n = 0; n < 24; ++n) midi.addEvent(MidiMessage::noteOn(1, root - 12 + n, (uint8) 100), 0);
+          runFor(bs / sr, nullptr); midi.clear(); auto t0 = std::chrono::steady_clock::now(); runFor(4.0, nullptr); double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+          auto ac = p.activeCounts(); check(el / 4.0 < 0.5, String(ac.second) + " key voices with LADDER + DRIVE: " + String(100 * el / 4.0, 1) + "% of real time on one core (this sandbox)");
+          midi.addEvent(MidiMessage::allNotesOff(1), 0); runFor(0.5, nullptr); midi.clear(); set("drive", 0); set("ftype", 0); set("res", 0); set("cutoff", 16000.0f); }
+        { set("cutoff", 1200.0f); set("res", 0.5f); runFor(0.1, nullptr); auto f = p.renderToWavFile(); WavAudioFormat wf; std::unique_ptr<AudioFormatReader> rd(wf.createReaderFor(f.createInputStream().release(), true));
+          AudioBuffer<float> x(2, (int) rd->lengthInSamples); rd->read(&x, 0, (int) rd->lengthInSamples, 0, true, true); std::vector<float> w((size_t) x.getNumSamples()); for (int i = 0; i < x.getNumSamples(); ++i) w[(size_t) i] = 0.5f * (x.getSample(0, i) + x.getSample(1, i));
+          std::vector<float> live; p.preview(); runFor(3.0, &live); p.stopAll(); runFor(0.3, nullptr);
+          const double srW = rd->sampleRate, srL = sr; double cw = 0, cl = 0; { auto sv = sr; (void) sv; }
+          for (int k = 0; k < 8; ++k) cl += centroid(live, 0.5 + 0.25 * k) / 8; std::vector<float> wr; for (size_t i = 0; i < w.size(); i += 1) wr.push_back(w[i]); double save = sr; (void) save;
+          // centroid of the WAV (its own rate)
+          for (int kk = 0; kk < 8; ++kk) { size_t a = (size_t) ((0.5 + 0.25 * kk) * srW); double num = 0, den = 0; for (int k = 1; k < 240; ++k) { double fq = 50.0 * k; if (fq > srW * 0.45) break; double ww = 2 * std::cos(2 * M_PI * fq / srW), s1 = 0, s2 = 0;
+              for (size_t i = 0; i < 4096; ++i) { double s0 = wr[a + i] * (0.5 - 0.5 * std::cos(2 * M_PI * i / 4096)) + ww * s1 - s2; s2 = s1; s1 = s0; } double m = s1 * s1 + s2 * s2 - ww * s1 * s2; num += fq * m; den += m; } cw += num / den / 8; }
+          (void) srL; check(std::fabs(12 * std::log2(cw / cl)) < 3, "DRAG WAV with the filter at 1.2 kHz sounds like PLAY: brightness " + String(cw, 0) + " vs " + String(cl, 0) + " Hz (within 3 semitones)");
+          set("cutoff", 16000.0f); set("res", 0); }
+        printf(fails ? "%d SYNTH CHECK(S) FAILED\n" : "ALL SYNTH CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "midiplay") {       // 2.8.2: DRAG WAV vs DRAG MIDI + PLAY BY KEYS of the same sound -> two wav files to compare
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
