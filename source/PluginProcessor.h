@@ -8,6 +8,7 @@
 #include <set>
 #include <memory>
 #include <mutex>
+#include <thread>
 
 class ShamanFXProcessor : public juce::AudioProcessor,
                           private juce::AudioProcessorValueTreeState::Listener,
@@ -46,6 +47,7 @@ public:
     int currentPreset() const;
     void selectPreset(int index);                     // loads the preset's sound settings into the knobs
     shamanfx::SoundParams currentSound() const;       // what the knobs say right now
+    bool mainReady() const { return mainVersion.load() >= renderVersion.load(); }   // tools
     void preview() { previewWant = std::max(previewWant.load(), renderVersion.load()); previewRequest = true; }   // v2.8: waits for the sound you just asked for (NEW SOUND / NEW NOTES used to play the old one first)
     void stopAll() { stopRequest = true; }
     void previewPad(int p) { padPreviewMask |= (1 << p); }
@@ -87,9 +89,11 @@ private:
     std::array<Voice, 16> voices;
     std::vector<shamanfx::Gen::NoteOut> patternNotes; // DRAG MIDI: the current pattern as notes
     // v2.8 PLAY BY KEYS: a bank of real notes (each key rendered by the engine at its pitch) + an instrument-style voice engine
-    struct KeyNote { shamanfx::Stereo a; size_t loopA = 0, loopB = 0; bool loop = false; int note = 60; };
+    struct KeyNote { shamanfx::Stereo a; size_t loopA = 0, loopB = 0; bool loop = false, oneShot = false; int note = 60; };
     using KeyBuf = std::shared_ptr<const KeyNote>;
-    static KeyBuf makeKeyNote(shamanfx::Stereo&& h, int note, double sr, double barSec);
+    static KeyBuf makeKeyNote(shamanfx::Stereo&& h, int note, double sr, double barSec, bool oneShot = false);
+    static KeyBuf makeLongKey(shamanfx::Stereo&& r, int note, double sr);
+    std::unique_ptr<juce::ThreadPool> keyPool { std::make_unique<juce::ThreadPool>(juce::jlimit(1, 4, (int) std::thread::hardware_concurrency() - 2)) };
     void renderKeyBank(shamanfx::Gen& g, int want);
     std::array<KeyBuf, 128> keyBank, bankView;        // keyBank: written by the render thread (bufLock); bankView: the audio thread's copy
     struct KeyVoice { KeyBuf kn, old; double pos = 0, oldPos = 0, rate = 1, oldRate = 1, pitch = 60, target = 60, glideStep = 0, env = 0, relCoef = 0.999;

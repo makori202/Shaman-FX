@@ -1,3 +1,4 @@
+#include <map>
 #include <set>
 // Simulates pad playback through the real processor: a tap and a long hold. Prints how long the tap sounds and how smooth the loop is.
 #include "../source/PluginProcessor.h"
@@ -48,6 +49,18 @@ int main(int argc, char** argv) {
           printf("hitBuf: %zu samples (%.2f s) at sampleRateA %.0f, peak %.2f Hz\n", hb->size(), hb->size() / sr, sr, bf); }
         auto a = pitchOf(p.rootMidi()), b = pitchOf(p.rootMidi() + 7);
         printf("PLAY BY KEYS: root %.1f Hz (peak %.2f), +7 semitones %.1f Hz -> interval %.2f semitones (root vs F#: %.2f)\n", a.first, a.second, b.first, 12 * std::log2(b.first / a.first), 12 * std::log2(a.first / (440.0 * std::pow(2.0, (p.rootMidi() - 69) / 12.0))));
+        return 0; }
+    if (argc > 1 && String(argv[1]) == "loadtime") {       // 2.9.1: how long after choosing a preset until main / root key / +-12 keys / pads are ready
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        for (int a = 2; a < argc; ++a) { const int idx = find(argv[a]); runFor(0.3, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(800));
+            std::map<int, const void*> old; for (int d = -12; d <= 12; ++d) { auto h = p.hitCopy(p.rootMidi() + d); old[d] = h ? h.get() : nullptr; }
+            auto fresh = [&](int d) { auto h = p.hitCopy(p.rootMidi() + d); return h && h.get() != old[d]; };
+            auto t0 = std::chrono::steady_clock::now(); p.selectPreset(idx); double tMain = -1, tRoot = -1, t12 = -1, tAll = -1; bool started = false;
+            for (int t = 0; t < 3000; ++t) { std::this_thread::sleep_for(std::chrono::milliseconds(10)); const double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+                if (!started) { started = !p.mainReady() || p.rendering.load(); if (!started && el < 1.0) continue; started = true; }
+                const int r = p.rootMidi(); (void) r; if (tRoot < 0 && fresh(0)) tRoot = el; bool all12 = true; for (int d = -12; d <= 12; ++d) if (!fresh(d)) all12 = false;
+                if (t12 < 0 && all12) t12 = el; if (tMain < 0 && p.mainReady()) tMain = el; if (tAll < 0 && !p.rendering.load() && t12 >= 0) tAll = el; if (tAll >= 0) break; }
+            printf("%-26s main %.2f s | root key %.2f s | +-12 keys %.2f s | everything (pads) %.2f s\n", argv[a], tMain, tRoot, t12, tAll); }
         return 0; }
     if (argc > 1 && String(argv[1]) == "fdebug") {
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };

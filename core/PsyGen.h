@@ -283,6 +283,7 @@ struct SoundParams {
     unsigned seed = 1;
     unsigned patternSeed = 0;   // v2.6: 0 = the preset's own pattern; otherwise NEW NOTES (the sound stays)
     unsigned soundSeed = 0;
+    double oneHitLen = 0;       // v2.9.1: PLAY BY KEYS note length in seconds (0 = the whole render)
     bool oneHit = false;        // v2.6: render ONE hit/note of the family (PLAY BY KEYS)     // v2.6: 0 = the preset's own sound; otherwise NEW SOUND (the pattern stays)
     int octave = 0;         // -2 .. +2: shifts every note of the sound
     int transpose = 0;      // v2.8: semitones (PLAY BY KEYS renders every key as a real note; 0 = as before)
@@ -2474,7 +2475,8 @@ private:
     void fldSwooshRise() { double T = total(); auto s = smp(SmpSwooshBoom, 4.0 / T, 0, 4.0); if (s.size() > N) s.resize(N);
         std::vector<double> y(N, 0.0); size_t off = N - s.size(); for (size_t i = 0; i < s.size(); ++i) y[off + i] = s[i] * std::pow((double) (off + i) / N, 1.5);
         add(mono, 0, y); reverbAmt = 0.15; delayFb = 0.1; }
-    void fldSlowSwooshRise() { double T = total(); auto s = smp(SmpSlowSwoosh, std::max(0.25, 2.0 / T) * om_(), 1.15, 2.0, true);   // reversed from the tail up to the swoosh peak if (s.size() > N) s.resize(N);
+    void fldSlowSwooshRise() { double T = total(); auto s = smp(SmpSlowSwoosh, std::max(0.25, 2.0 / T) * om_(), 1.15, 2.0, true);   // reversed from the tail up to the swoosh peak
+        if (s.size() > N) s.erase(s.begin(), s.begin() + (long) (s.size() - N));   // 2.9.1 fix: was commented out -> wrote past the buffer when pitched down (keep the peak at the end)
         std::vector<double> y(N, 0.0); size_t off = N - s.size(); for (size_t i = 0; i < s.size(); ++i) y[off + i] = s[i] * std::pow((double) (off + i) / N, 2.0);
         add(mono, 0, y); reverbAmt = 0.2; delayFb = 0.1; }
     void fldBoingPerc() { stereoInit(); std::vector<int> pat(16), deg(16); for (int k = 0; k < 16; ++k) { pat[(size_t) k] = k % 4 == 0 || prnd() < 0.3 + 0.3 * ps(); deg[(size_t) k] = prndi(0, 5); }
@@ -2522,7 +2524,7 @@ private:
         std::vector<NoteEv> ev; int deg = prndi(lo, hi); std::vector<int> pat(16); for (int k = 0; k < 16; ++k) pat[(size_t) k] = k == 0 || prnd() < dens;
         std::vector<int> dg(16); for (int k = 0; k < 16; ++k) { deg = stepwise ? std::clamp(deg + prndi(-2, 2), lo, hi) : prndi(lo, hi); dg[(size_t) k] = deg; }
         int steps = (int) std::round(total() / step);
-        if (p.oneHit) return { { 0.0, 0, std::max(step, p.lengthBars * bar - beat) } };   // PLAY BY KEYS: one root note lasting the whole render (2.8.1: held keys sustain)
+        if (p.oneHit) return { { 0.0, 0, p.oneHitLen > 0 ? std::max(0.02, p.oneHitLen) : std::max(step, p.lengthBars * bar - beat) } };   // PLAY BY KEYS: one root note (2.9.1: as long as the pattern's own notes, so a key sounds like the WAV)
         for (int k = 0; k < steps; ++k) { if (!pat[(size_t) (k % 16)]) continue; int nx = k + 1; while (nx < steps && !pat[(size_t) (nx % 16)]) ++nx;
             ev.push_back({ k * step, dg[(size_t) (k % 16)], (nx - k) * step });
             notesOut.push_back({ k * step, semisOf(dg[(size_t) (k % 16)]), (nx - k) * step * 0.9, k % 4 == 0 ? 1.0f : 0.8f }); }
