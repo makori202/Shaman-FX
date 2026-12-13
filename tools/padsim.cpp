@@ -49,6 +49,20 @@ int main(int argc, char** argv) {
         auto a = pitchOf(p.rootMidi()), b = pitchOf(p.rootMidi() + 7);
         printf("PLAY BY KEYS: root %.1f Hz (peak %.2f), +7 semitones %.1f Hz -> interval %.2f semitones (root vs F#: %.2f)\n", a.first, a.second, b.first, 12 * std::log2(b.first / a.first), 12 * std::log2(a.first / (440.0 * std::pow(2.0, (p.rootMidi() - 69) / 12.0))));
         return 0; }
+    if (argc > 1 && String(argv[1]) == "midiplay") {       // 2.8.2: DRAG WAV vs DRAG MIDI + PLAY BY KEYS of the same sound -> two wav files to compare
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        p.selectPreset(find(argv[2])); set("length", (float) atoi(argv[3])); set("playkeys", 1);
+        for (int t = 0; t < 600; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (!p.rendering.load() && p.hitCopy(p.rootMidi() + 12) && p.hitCopy(p.rootMidi() - 12)) break; }
+        auto wavF = p.renderToWavFile(); auto midF = p.exportMidi(); MidiFile mf; { FileInputStream in(midF); mf.readFrom(in); } mf.convertTimestampTicksToSeconds();
+        MidiMessageSequence seq; for (int t = 0; t < mf.getNumTracks(); ++t) seq.addSequence(*mf.getTrack(t), 0); seq.updateMatchedPairs();
+        const double len = p.currentSound().lengthBars * 240.0 / p.bpm(); std::vector<float> rec; size_t ei = 0; double now = 0;
+        while (now < len) { while (ei < (size_t) seq.getNumEvents() && seq.getEventPointer((int) ei)->message.getTimeStamp() <= now + bs / sr) { auto m = seq.getEventPointer((int) ei)->message; if (m.isNoteOnOrOff()) midi.addEvent(m, 0); ++ei; }
+            runFor(bs / sr, &rec); midi.clear(); now += bs / sr; }
+        midi.addEvent(MidiMessage::allNotesOff(1), 0); runFor(bs / sr, &rec); midi.clear();
+        AudioBuffer<float> b(1, (int) rec.size()); for (size_t i = 0; i < rec.size(); ++i) b.setSample(0, (int) i, rec[i]);
+        File out("/tmp/keys_play.wav"); out.deleteFile(); WavAudioFormat wf; { std::unique_ptr<AudioFormatWriter> w(wf.createWriterFor(new FileOutputStream(out), sr, 1, 16, {}, 0)); w->writeFromAudioSampleBuffer(b, 0, b.getNumSamples()); }
+        printf("WAV %s\nMIDI %s (%d events)\nKEYS /tmp/keys_play.wav\n", wavF.getFullPathName().toRawUTF8(), midF.getFileName().toRawUTF8(), seq.getNumEvents()); return 0; }
     if (argc > 1 && String(argv[1]) == "holdall") {        // 2.8.1: hold a key 6 s on one preset per family: does it keep sounding?
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
         set("playkeys", 1); const int step = argc > 2 ? atoi(argv[2]) : 6; std::set<int> seen; int fam = 0, sustain = 0, ringOut = 0, stopped = 0;

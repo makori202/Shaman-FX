@@ -212,13 +212,21 @@ ShamanFXProcessor::KeyBuf ShamanFXProcessor::makeKeyNote(shamanfx::Stereo&& h, i
     return k;
 }
 void ShamanFXProcessor::renderKeyBank(shamanfx::Gen& g, int want) {
+    // 2.8.2: a sound that keeps going (pad, bed, drone, held note) gets every key as a SEAMLESS LOOP of 2-4 bars, built like the LOOP button
+    // (from the steady middle, tail folded over the start, level evened out) - so a held key keeps the sound's own slow cycles (filter
+    // sweeps, swells) instead of cutting them every bar. A sound that dies away by itself (pluck, hit) keeps its natural one-shot note.
     const int root = rootMidi(); auto base = currentSound(); base.oneHit = true; base.lengthBars = 3;
+    const int loopBars = jlimit(2, 4, currentSound().lengthBars);
     { std::lock_guard<std::mutex> l(bufLock); for (auto& k : keyBank) k.reset(); }
+    int sustained = -1;                                              // decided once, on the root note (the whole family behaves the same)
     for (int d = 0; d <= 24; ++d) for (int sg : { 1, -1 }) {
         if (d == 0 && sg < 0) continue; const int n = root + sg * d; if (n < 0 || n > 127) continue;
         if (renderVersion.load() != want || threadShouldExit()) return;
-        auto hp = base; hp.transpose = n - root;
-        auto kn = makeKeyNote(g.render(hp), n, sampleRateA.load(), 240.0 / base.bpm);
+        auto hp = base; hp.transpose = n - root; KeyBuf kn;
+        if (sustained != 1) { kn = makeKeyNote(g.render(hp), n, sampleRateA.load(), 240.0 / base.bpm); if (sustained < 0) sustained = kn && kn->loop ? 1 : 0; }
+        if (sustained == 1) { auto lp = hp; lp.lengthBars = loopBars; auto k = std::make_shared<KeyNote>(); k->a = shamanfx::renderLoop(g, lp); k->note = n;
+            k->loopA = 0; k->loopB = k->a.size(); k->loop = true;
+            kn = k; }
         std::lock_guard<std::mutex> l(bufLock); keyBank[(size_t) n] = kn; }
 }
 std::shared_ptr<const shamanfx::Stereo> ShamanFXProcessor::hitCopy(int note) {
@@ -407,7 +415,7 @@ int ShamanFXProcessor::rootMidi() const {
 File ShamanFXProcessor::exportMidi() {       // the current pattern as a MIDI clip: tempo, notes in the key, N bars
     std::vector<shamanfx::Gen::NoteOut> notes; { std::lock_guard<std::mutex> l(bufLock); notes = patternNotes; }
     auto sp = currentSound(); const double bpm = sp.bpm, ppq = 960;
-    if (notes.empty()) notes.push_back({ 0.0, 0.0, sp.lengthBars * 240.0 / bpm * 0.98, 0.85f });   // v2.8: a sound without a pattern = one long root note (plays the whole sound with PLAY BY KEYS)
+    if (notes.empty()) notes.push_back({ 0.0, 0.0, sp.lengthBars * 240.0 / bpm * 0.98, 1.0f });   // v2.8: a sound without a pattern = one long root note (plays the whole sound with PLAY BY KEYS)
     MidiMessageSequence seq;
     seq.addEvent(MidiMessage::tempoMetaEvent((int) std::lround(60000000.0 / bpm)), 0);
     seq.addEvent(MidiMessage::timeSignatureMetaEvent(4, 4), 0);
@@ -518,8 +526,10 @@ void ShamanFXProcessor::keyNoteOff(int note) {
 }
 void ShamanFXProcessor::renderKeySample(float& l, float& r) {
     auto rd = [](const KeyNote& k, double& pos, double rate, float& ol, float& orr) {
-        size_t i = (size_t) pos; if (i + 1 >= k.a.size()) { ol = orr = 0; return false; }
-        float fr = (float) (pos - (double) i); ol = k.a.L[i] + (k.a.L[i + 1] - k.a.L[i]) * fr; orr = k.a.R[i] + (k.a.R[i + 1] - k.a.R[i]) * fr;
+        size_t i = (size_t) pos, j = i + 1;
+        if (k.loop && j >= k.loopB) j = k.loopA + (j - k.loopB);                 // interpolate across the loop seam
+        if (i >= k.a.size() || j >= k.a.size()) { ol = orr = 0; return false; }
+        float fr = (float) (pos - (double) i); ol = k.a.L[i] + (k.a.L[j] - k.a.L[i]) * fr; orr = k.a.R[i] + (k.a.R[j] - k.a.R[i]) * fr;
         pos += rate; if (k.loop && pos >= (double) k.loopB) pos -= (double) (k.loopB - k.loopA); return true; };
     for (auto& v : keyVoices) { if (!v.active) continue;
         if (v.glideStep != 0) { v.pitch += v.glideStep;
@@ -541,5 +551,5 @@ void ShamanFXProcessor::renderKeySample(float& l, float& r) {
             case 0: v.env += kAtkStep; if (v.env >= 1) { v.env = 1; v.stage = 1; } break;
             case 1: v.env = kSus + (v.env - kSus) * kDecCoef; break;
             default: v.env *= v.relCoef; if (v.env < 1e-4) { v.active = false; v.kn.reset(); v.old.reset(); continue; } }
-        const float gg = v.gain * (float) v.env * 0.8f; l += vl * gg; r += vr * gg; }
+        const float gg = v.gain * (float) v.env; l += vl * gg; r += vr * gg; }   // 2.8.2: same level as the dragged WAV (was -2 dB less)
 }
