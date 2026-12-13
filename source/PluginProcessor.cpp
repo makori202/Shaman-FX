@@ -51,6 +51,7 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
     // v2.6: NEW NOTES / NEW SOUND (0 = the preset as it is)
     p.push_back(std::make_unique<AudioParameterInt>(ParameterID { "patternvar", 3 }, "New Notes", 0, 999, 0));
     p.push_back(std::make_unique<AudioParameterInt>(ParameterID { "soundvar", 3 }, "New Sound", 0, 999, 0));
+    p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "playkeys", 3 }, "Play By Keys", false));
     return { p.begin(), p.end() };
 }
 
@@ -131,7 +132,18 @@ void ShamanFXProcessor::run() {
         want = renderVersion.load(); renderedVersion = want; rendering = true;
         shamanfx::Gen g(sampleRateA.load());
         auto main = std::make_shared<shamanfx::Stereo>(g.render(currentSound())); hasPattern = g.patternUsed();
-        { std::lock_guard<std::mutex> l(bufLock); mainBuf = main; mainVersion = want; }
+        auto notes = g.notes();
+        Buffer hit;
+        {   // PLAY BY KEYS: one hit, trimmed (no leading silence, ends when it has died away), max 1 bar
+            auto hp = currentSound(); hp.oneHit = true; hp.lengthBars = 1;
+            auto h = g.render(hp); size_t a = 0, b = h.size(); const float th = 0.003f;
+            while (a < b && std::abs(h.L[a]) < th && std::abs(h.R[a]) < th) ++a;
+            while (b > a && std::abs(h.L[b - 1]) < th * 0.3f && std::abs(h.R[b - 1]) < th * 0.3f) --b;
+            if (b > a + 64) { auto out = std::make_shared<shamanfx::Stereo>(); out->L.assign(h.L.begin() + (long) a, h.L.begin() + (long) b); out->R.assign(h.R.begin() + (long) a, h.R.begin() + (long) b);
+                size_t f = std::min<size_t>(out->size() / 4, (size_t) (0.02 * sampleRateA.load()));
+                for (size_t i = 0; i < f; ++i) { float w = (float) i / (float) f; out->L[out->size() - 1 - i] *= w; out->R[out->size() - 1 - i] *= w; }
+                hit = out; } }
+        { std::lock_guard<std::mutex> l(bufLock); mainBuf = main; hitBuf = hit; patternNotes = notes; hasNotes = !notes.empty(); mainVersion = want; }
         for (int p = 0; p < numPads && !threadShouldExit(); ++p) {
             if (renderVersion.load() != want) break;                 // settings changed again: start over
             auto b = std::make_shared<shamanfx::Stereo>(g.render(padSound(p)));
@@ -164,7 +176,7 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
         bool playing = pos->getIsPlaying(); if (wasPlaying && !playing) stopAll = true; wasPlaying = playing;   // transport stop = silence
     }
     const bool hold = apvts.getRawParameterValue("oneshot")->load() < 0.5f;   // HOLD: releasing the key stops the sound
-    if (stopAll) for (auto& v : voices) if (v.active) v.release = true;
+    if (stopAll) { for (auto& v : voices) if (v.active) v.release = true; for (auto& h : hitVoices) if (h.active) h.rel = 1.0f / (0.04f * (float) sampleRateA.load()); }
 
     // Pick up freshly rendered sounds: playing voices switch to the new version with a short crossfade,
     // so turning a knob changes what you hear right now.
@@ -206,14 +218,16 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     for (int p = 0; p < numPads; ++p) if (rel & (1 << p)) push({ 0, 2, firstPadNote + p, 0 });   // mouse up on a GUI pad
     for (const auto m : midi) {
         auto msg = m.getMessage(); int note = msg.getNoteNumber();
+        const bool keysMode = apvts.getRawParameterValue("playkeys")->load() > 0.5f;
         if (msg.isNoteOn()) { float g = 0.5f + 0.5f * msg.getVelocity() / 127.0f;
             bool pad = note >= firstPadNote && note < firstPadNote + numPads;
-            push({ m.samplePosition, pad ? 1 : 0, note, g }); if (pad) padFlash[(size_t) (note - firstPadNote)] = 6; else mainFlash = 6; }
-        else if (msg.isNoteOff()) push({ m.samplePosition, 2, note, 0 });
-        else if (msg.isAllNotesOff() || msg.isAllSoundOff()) for (auto& v : voices) v.release = true;
+            if (keysMode && !pad) { push({ m.samplePosition, 4, note, g }); mainFlash = 6; }       // PLAY BY KEYS: one hit, tuned to the key
+            else { push({ m.samplePosition, pad ? 1 : 0, note, g }); if (pad) padFlash[(size_t) (note - firstPadNote)] = 6; else mainFlash = 6; } }
+        else if (msg.isNoteOff()) push({ m.samplePosition, keysMode && !(note >= firstPadNote && note < firstPadNote + numPads) ? 5 : 2, note, 0 });
+        else if (msg.isAllNotesOff() || msg.isAllSoundOff()) { for (auto& v : voices) v.release = true; for (auto& h : hitVoices) if (h.active) h.rel = 1.0f / (0.04f * (float) sampleRateA.load()); }
     }
-    Buffer mb, pb[numPads], mbB, pbB[numPads];
-    if (lk.owns_lock()) { mb = mainBuf; mbB = mainBufB; for (int p = 0; p < numPads; ++p) { pb[p] = padBuf[(size_t) p]; pbB[p] = padBufB[(size_t) p]; } lk.unlock(); }
+    Buffer mb, pb[numPads], mbB, pbB[numPads], hb;
+    if (lk.owns_lock()) { mb = mainBuf; mbB = mainBufB; hb = hitBuf; for (int p = 0; p < numPads; ++p) { pb[p] = padBuf[(size_t) p]; pbB[p] = padBufB[(size_t) p]; } lk.unlock(); }
 
     const float target = Decibels::decibelsToGain(apvts.getRawParameterValue("volume")->load());
     const float toneT = apvts.getRawParameterValue("tone")->load();
@@ -228,6 +242,11 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     size_t e = 0;
     for (int i = 0, nS = buffer.getNumSamples(); i < nS; ++i) {
         while (e < ne && evs[e].t <= i) { const Ev& ev = evs[e++];
+            if (ev.kind == 4) { if (hb) { HitVoice* hv = &hitVoices[0];                     // PLAY BY KEYS note on
+                    for (auto& h : hitVoices) if (!h.active) { hv = &h; break; }
+                    hv->buf = hb; hv->pos = 0; hv->rate = std::pow(2.0, (ev.note - rootMidi()) / 12.0) * (srd > 0 ? 1.0 : 1.0); hv->gain = ev.g; hv->env = 1; hv->rel = 0; hv->note = ev.note; hv->active = true; shape.trigger(); }
+                continue; }
+            if (ev.kind == 5) { for (auto& h : hitVoices) if (h.active && h.note == ev.note && h.rel == 0) h.rel = 1.0f / (0.3f * (float) srd); continue; }
             if (ev.kind == 0 || ev.kind == 3) { startVoice(i, mb, ev.g, -1, ev.note); shape.trigger(); }
             else if (ev.kind == 1) { startVoice(i, pb[ev.note - firstPadNote], ev.g, ev.note - firstPadNote, ev.note); shape.trigger(); }
             else if (hold) for (auto& v : voices) if (v.active && v.note == ev.note && !v.release) {
@@ -260,6 +279,11 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
                 vl = vl * gNew + ol * gOld; vr = vr * gNew + orr * gOld; ++v.oldPos; if (--v.xf == 0) { v.old.reset(); v.equalPower = false; } }
             if (v.release) { v.env -= v.relStep > 0 ? v.relStep : relStep; if (v.env <= 0) { v.active = false; v.buf.reset(); v.old.reset(); continue; } }
             l += vl * v.gain * v.env; r += vr * v.gain * v.env; ++v.pos; ++v.played; }
+        for (auto& h : hitVoices) { if (!h.active) continue;                       // PLAY BY KEYS voices (resampled = tuned)
+            size_t k = (size_t) h.pos; if (k + 1 >= h.buf->size()) { h.active = false; h.buf.reset(); continue; }
+            float fr = (float) (h.pos - (double) k), hl = h.buf->L[k] + (h.buf->L[k + 1] - h.buf->L[k]) * fr, hr = h.buf->R[k] + (h.buf->R[k + 1] - h.buf->R[k]) * fr;
+            if (h.rel > 0) { h.env -= h.rel; if (h.env <= 0) { h.active = false; h.buf.reset(); continue; } }
+            l += hl * h.gain * h.env * 0.8f; r += hr * h.gain * h.env * 0.8f; h.pos += h.rate; }
         // live TONE: 2-pole TPT low-pass, smooth under modulation
         auto lp = [&](float x, float* z) { float g = toneG, k = 1.414f, a1 = 1 / (1 + g * (g + k));
             float v3 = x - z[1], v1 = a1 * z[0] + g * a1 * v3, v2 = z[1] + g * v1; z[0] = 2 * v1 - z[0]; z[1] = 2 * v2 - z[1]; return v2; };
@@ -298,6 +322,28 @@ File ShamanFXProcessor::renderToWavFile() {
     return f;
 }
 
+int ShamanFXProcessor::rootMidi() const {
+    return 60 + (int) apvts.getRawParameterValue("key")->load();
+}
+File ShamanFXProcessor::exportMidi() {       // the current pattern as a MIDI clip: tempo, notes in the key, N bars
+    std::vector<shamanfx::Gen::NoteOut> notes; { std::lock_guard<std::mutex> l(bufLock); notes = patternNotes; }
+    if (notes.empty()) return {};
+    auto sp = currentSound(); const double bpm = sp.bpm, ppq = 960;
+    MidiMessageSequence seq;
+    seq.addEvent(MidiMessage::tempoMetaEvent((int) std::lround(60000000.0 / bpm)), 0);
+    seq.addEvent(MidiMessage::timeSignatureMetaEvent(4, 4), 0);
+    seq.addEvent(MidiMessage::textMetaEvent(3, shamanfx::presets()[(size_t) currentPreset()].name), 0);
+    for (auto& n : notes) { int nn = jlimit(0, 127, rootMidi() + (int) std::lround(n.semis)); double t0 = n.t * bpm / 60.0 * ppq, t1 = (n.t + std::max(0.03, n.len)) * bpm / 60.0 * ppq;
+        seq.addEvent(MidiMessage::noteOn(1, nn, jlimit(1.0f, 127.0f, n.vel * 110.0f) / 127.0f), t0); seq.addEvent(MidiMessage::noteOff(1, nn), t1); }
+    seq.addEvent(MidiMessage::endOfTrack(), sp.lengthBars * 4 * ppq);
+    seq.updateMatchedPairs(); seq.sort();
+    MidiFile mf; mf.setTicksPerQuarterNote((int) ppq); mf.addTrack(seq);
+    String name = File::createLegalFileName("SHAMAN FX - " + String(shamanfx::presets()[(size_t) currentPreset()].name) + " " + keyName(sp.key) + " " + String(sp.lengthBars) + " bars.mid");
+    auto dir = File::getSpecialLocation(File::tempDirectory).getChildFile("SHAMAN FX"); dir.createDirectory();
+    auto f = dir.getChildFile(name); f.deleteFile();
+    if (auto out = std::unique_ptr<FileOutputStream>(f.createOutputStream())) { mf.writeTo(*out); out->flush(); }
+    return f;
+}
 void ShamanFXProcessor::toggleFavourite(int p) { if (!favourites.erase(p)) favourites.insert(p); saveGlobalLists(); }
 void ShamanFXProcessor::toggleHidden(int p) { if (!hidden.erase(p)) hidden.insert(p); saveGlobalLists(); }
 void ShamanFXProcessor::toggleDisliked(int p) { if (!disliked.erase(p)) { disliked.insert(p); favourites.erase(p); } saveGlobalLists(); }

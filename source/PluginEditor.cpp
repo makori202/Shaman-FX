@@ -130,14 +130,14 @@ void Pad::mouseDown(const MouseEvent&) {
 void DragButton::paint(Graphics& g) {
     auto r = getLocalBounds().toFloat().reduced(0.5f);
     g.setColour(isMouseOver() ? Colour(0xff201d29) : panelHi); g.fillRoundedRectangle(r, 3); g.setColour(isMouseOver() ? gold : lineHi); g.drawRoundedRectangle(r, 3, 1);
-    g.setFont(caps(11.5f)); g.setColour(text);
-    g.drawFittedText("DRAG TO ABLETON", getLocalBounds().reduced(6, 4).withTrimmedBottom(16), Justification::centred, 1);
-    g.setFont(sansFont(10.0f)); g.setColour(dim); g.drawText("WAV = what you hear", getLocalBounds().withTrimmedTop(getHeight() - 24), Justification::centred);
+    bool off = midi && !proc.hasNotes.load(); g.setFont(caps(11.0f)); g.setColour(off ? faint : text);
+    g.drawFittedText(midi ? "DRAG MIDI" : "DRAG WAV", getLocalBounds().reduced(6, 2), Justification::centred, 1);
 }
 void DragButton::mouseDrag(const MouseEvent& e) {
     if (dragging || e.getDistanceFromDragStart() < 6) return;
     dragging = true;
-    auto f = proc.renderToWavFile();
+    if (midi && !proc.hasNotes.load()) { dragging = false; return; }
+    auto f = midi ? proc.exportMidi() : proc.renderToWavFile();
     if (f.existsAsFile()) shamanape::dragFileToHost(f, this);   // Explorer-style drag on the UI thread (see NativeDrag.h)
     dragging = false;
 }
@@ -261,7 +261,7 @@ Panel::Panel(ShamanFXProcessor& p)
       volume(p.apvts, "volume", "VOLUME", 50),
       cutoff(p.apvts, "cutoff", "CUTOFF", 54), res(p.apvts, "res", "RESONANCE", 46), drive(p.apvts, "drive", "DRIVE", 46),
       lfoDepth(p.apvts, "lfodepth", "LFO DEPTH", 46), envAmt(p.apvts, "envamt", "ENV AMT", 46, true), envDecay(p.apvts, "envdecay", "ENV DECAY", 46),
-      width(p.apvts, "width", "WIDTH", 46), drag(p) {
+      width(p.apvts, "width", "WIDTH", 46), drag(p), dragMidi(p, true) {
     setLookAndFeel(&lnf);
     emblem = ImageCache::getFromMemory(BinaryData::emblem_png, BinaryData::emblem_pngSize);
     famModel = std::make_unique<FamilyModel>(*this); preModel = std::make_unique<PresetModel>(*this);
@@ -270,7 +270,7 @@ Panel::Panel(ShamanFXProcessor& p)
     familyList.setRowHeight(22); presetList.setRowHeight(22);
     for (auto* c : std::initializer_list<Component*> { &categoryList, &familyList, &presetList, &search, &random, &showHidden, &octBox, &keyBox, &scaleBox, &lengthBox,
                                                       &psych, &tone, &space, &volume, &cutoff, &res, &drive, &lfoDepth, &envAmt, &envDecay, &width,
-                                                      &ftypeBox, &lfoRateBox, &lfoShapeBox, &reverse, &drag, &stop, &oneshot, &prev, &next, &play, &fav, &nope, &hide, &sendRatings, &newNotes, &newSound, &sub, &assign })
+                                                      &ftypeBox, &lfoRateBox, &lfoShapeBox, &reverse, &drag, &dragMidi, &playKeys, &stop, &oneshot, &prev, &next, &play, &fav, &nope, &hide, &sendRatings, &newNotes, &newSound, &sub, &assign })
         addAndMakeVisible(c);
     search.setTextToShowWhenEmpty(String(CharPointer_UTF8("Search sounds\xe2\x80\xa6  e.g. jungle goa")), dim);
     search.setFont(sansFont(13.0f)); search.setIndents(8, 5);
@@ -310,6 +310,9 @@ Panel::Panel(ShamanFXProcessor& p)
     subAtt = std::make_unique<BA>(p.apvts, "sub", sub);
     oneshot.setClickingTogglesState(true); oneAtt = std::make_unique<BA>(p.apvts, "oneshot", oneshot);
     reverse.setClickingTogglesState(true); revAtt = std::make_unique<BA>(p.apvts, "reverse", reverse);
+    playKeys.setClickingTogglesState(true); keysAtt = std::make_unique<BA>(p.apvts, "playkeys", playKeys);
+    playKeys.setTooltip("ON: every key plays ONE note of this sound, tuned to the key - play it yourself or use DRAG MIDI. Pads stay pads.");
+    dragMidi.setTooltip("Drag the notes of this sound into Ableton as a MIDI clip; with PLAY BY KEYS on, the plugin plays your edited clip");
     for (int i = 0; i < ShamanFXProcessor::numPads; ++i) {
         pads.push_back(std::make_unique<Pad>(p, i)); pads.back()->assignMode = [this] { return assign.getToggleState(); }; addAndMakeVisible(*pads.back());
     }
@@ -338,7 +341,8 @@ void Panel::resized() {
     width.setBounds(1086, 442, 72, 100); reverse.setBounds(1086, 338, 72, 26);
     // pads + transport 16..1164 x 556..728
     for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(28 + i * 104, 588, 98, 128);
-    play.setBounds(876, 588, 100, 62); stop.setBounds(982, 588, 56, 62); drag.setBounds(1044, 588, 112, 62);
+    play.setBounds(876, 588, 92, 30); stop.setBounds(972, 588, 56, 30); playKeys.setBounds(1032, 588, 124, 30);
+    drag.setBounds(876, 622, 138, 30); dragMidi.setBounds(1018, 622, 138, 30);
     fav.setBounds(876, 658, 56, 28); nope.setBounds(936, 658, 70, 28); hide.setBounds(1010, 658, 52, 28); assign.setBounds(1066, 658, 90, 28);
 }
 
@@ -378,7 +382,7 @@ void Panel::paint(Graphics& g) {
     section({ 16, 88, 540, 456 }, "BROWSER", count);
     section({ 568, 88, 596, 196 }, "SOUND");
     section({ 568, 296, 596, 248 }, "SHAPE", String(CharPointer_UTF8("live  \xc2\xb7  instant")));
-    section({ 16, 556, 1148, 172 }, String(CharPointer_UTF8("PADS  \xc2\xb7  MINILAB 1-8")), String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  other notes = current sound")));
+    section({ 16, 556, 1148, 172 }, String(CharPointer_UTF8("PADS  \xc2\xb7  MINILAB 1-8")), proc.apvts.getRawParameterValue("playkeys")->load() > 0.5f ? String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  keys = one note each, in tune")) : String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  other notes = current sound")));
     g.setFont(caps(9.5f)); g.setColour(dim);
     g.drawText("CATEGORY", 38, 154, 140, 14, Justification::centredLeft); g.drawText("FAMILY", 196, 154, 150, 14, Justification::centredLeft);
     g.drawText(searching() ? "RESULTS" : tab == kFav ? "LIKED" : "SOUND", 364, 154, 150, 14, Justification::centredLeft);
@@ -431,6 +435,7 @@ void Panel::timerCallback() {
     if (padsChanged) for (auto& pd : pads) pd->repaint();
     play.setToggleState(proc.mainFlash.load() > 0, dontSendNotification);
     newNotes.setEnabled(proc.hasPattern.load()); newNotes.setAlpha(proc.hasPattern.load() ? 1.0f : 0.35f);
+    { static bool lastNotes = false; bool hn = proc.hasNotes.load(); if (hn != lastNotes) { lastNotes = hn; dragMidi.repaint(); } }
     if (proc.currentPreset() != shownPreset) {        // preset changed from Ableton (automation / mapped MiniLab knob)
         shownPreset = proc.currentPreset(); if (!searching()) setTab(tab == kFav ? kFav : shamanfx::presets()[(size_t) shownPreset].category); else rebuildPresetList();
     }

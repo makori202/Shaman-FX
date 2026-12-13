@@ -37,9 +37,10 @@ private:
     ShamanFXProcessor& proc; int idx;
 };
 
-class DragButton : public juce::Component {   // drag the current sound into Ableton as a WAV file
+class DragButton : public juce::Component, public juce::SettableTooltipClient {   // drag the current sound into Ableton as a WAV file (or its pattern as MIDI)
 public:
-    explicit DragButton(ShamanFXProcessor& p) : proc(p) { setMouseCursor(juce::MouseCursor::DraggingHandCursor); }
+    explicit DragButton(ShamanFXProcessor& p, bool midiMode = false) : proc(p), midi(midiMode) { setMouseCursor(juce::MouseCursor::DraggingHandCursor); }
+    bool midi;
     void paint(juce::Graphics&) override; void mouseDown(const juce::MouseEvent&) override { dragging = false; } void mouseDrag(const juce::MouseEvent&) override; void mouseUp(const juce::MouseEvent&) override { dragging = false; }
 private:
     ShamanFXProcessor& proc; bool dragging = false;
@@ -65,14 +66,14 @@ private:
     ShamanFXProcessor& proc; LnF lnf; juce::Image emblem;
     juce::TextButton showHidden { "SHOW HIDDEN" }, prev { juce::String(juce::CharPointer_UTF8("\xe2\x97\x80")) }, next { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6")) },
         play { juce::String(juce::CharPointer_UTF8("\xe2\x96\xb6  PLAY")) }, fav { "LIKE" }, nope { "DISLIKE" }, hide { "HIDE" }, sendRatings { "SEND RATINGS" },
-        newNotes { "NEW NOTES" }, newSound { "NEW SOUND" }, sub { "SUB" }, assign { "ASSIGN PAD" }, stop { "STOP" }, oneshot { "ONE SHOT" }, random { "RANDOM" }, reverse { "REVERSE" };
+        newNotes { "NEW NOTES" }, newSound { "NEW SOUND" }, sub { "SUB" }, assign { "ASSIGN PAD" }, stop { "STOP" }, playKeys { "PLAY BY KEYS" }, oneshot { "ONE SHOT" }, random { "RANDOM" }, reverse { "REVERSE" };
     juce::TextEditor search;
     juce::ListBox categoryList, familyList, presetList;
     juce::ComboBox keyBox, octBox, scaleBox, lengthBox, ftypeBox, lfoRateBox, lfoShapeBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, octAtt, scaleAtt, lengthAtt, ftypeAtt, lfoRateAtt, lfoShapeAtt;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt, revAtt;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt, revAtt, keysAtt;
     Knob psych, tone, space, volume, cutoff, res, drive, lfoDepth, envAmt, envDecay, width;
-    DragButton drag;
+    DragButton drag, dragMidi;
     std::vector<std::unique_ptr<Pad>> pads;
     int tab = 0, family = 0, shownPreset = -1; bool syncing = false; juce::Random rng;
 };

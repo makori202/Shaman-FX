@@ -282,7 +282,8 @@ struct SoundParams {
     int lengthBars = 2;     // 1, 2, 4, 8 or 16
     unsigned seed = 1;
     unsigned patternSeed = 0;   // v2.6: 0 = the preset's own pattern; otherwise NEW NOTES (the sound stays)
-    unsigned soundSeed = 0;     // v2.6: 0 = the preset's own sound; otherwise NEW SOUND (the pattern stays)
+    unsigned soundSeed = 0;
+    bool oneHit = false;        // v2.6: render ONE hit/note of the family (PLAY BY KEYS)     // v2.6: 0 = the preset's own sound; otherwise NEW SOUND (the pattern stays)
     int octave = 0;         // -2 .. +2: shifts every note of the sound
     double tone = 0.6;      // brightness
     double space = 0.5;     // delay / reverb amount
@@ -307,9 +308,11 @@ inline double blepSaw(double& ph, double f, double sr) { double dt = f / sr; ph 
 class Gen {
 public:
     explicit Gen(double sampleRate) : sr(sampleRate) {}
-    bool patternUsed() const { return usedPattern; }   // true if the last render has a pattern NEW NOTES can change
+    bool patternUsed() const { return usedPattern; }
+    struct NoteOut { double t, semis, len; float vel; };   // the pattern as notes (DRAG MIDI); semis relative to the key's root
+    const std::vector<NoteOut>& notes() const { return notesOut; }   // true if the last render has a pattern NEW NOTES can change
     Stereo render(const SoundParams& sp) {
-        p = sp; rng.seed(sp.seed * 7919u + sp.family * 104729u + 17u); usedPattern = false;
+        p = sp; rng.seed(sp.seed * 7919u + sp.family * 104729u + 17u); usedPattern = false; notesOut.clear();
         prng.seed(sp.patternSeed * 2654435761u + sp.family * 40503u + 99u); srng.seed(sp.soundSeed * 2246822519u + sp.family * 3266489917u + 7u);
         beat = 60.0 / p.bpm; bar = 4 * beat; s16 = beat / 4;
         N = (size_t)(p.lengthBars * bar * sr);
@@ -670,7 +673,8 @@ private:
     int rndi(int a, int b) { int v = std::uniform_int_distribution<int>(a, b)(rng); return p.soundSeed ? std::uniform_int_distribution<int>(a, b)(srng) : v; }
     double prnd() { usedPattern = true; double v = std::uniform_real_distribution<double>(0, 1)(rng); return p.patternSeed ? std::uniform_real_distribution<double>(0, 1)(prng) : v; }
     int prndi(int a, int b) { usedPattern = true; int v = std::uniform_int_distribution<int>(a, b)(rng); return p.patternSeed ? std::uniform_int_distribution<int>(a, b)(prng) : v; }
-    bool usedPattern = false;   // did this sound draw any pattern decisions? (NEW NOTES is only offered when it did)
+    bool usedPattern = false; std::vector<NoteOut> notesOut;
+    double semisOf(int deg) { return 12 * std::log2(note(deg, 4) / note(0, 4)); }   // did this sound draw any pattern decisions? (NEW NOTES is only offered when it did)
     size_t at(double sec) const { return (size_t)std::max(0.0, sec * sr); }
     void add(std::vector<double>& dst, size_t start, const std::vector<double>& s, double g = 1) {
         for (size_t i = 0; i < s.size() && start + i < dst.size(); ++i) dst[start + i] += g * s[i]; }
@@ -714,8 +718,8 @@ private:
         shaman::AcidEngine e; e.prepare(sr); int s32 = (int)(s16 / 2 * sr);
         int steps = p.lengthBars * 32; std::vector<shaman::MidiEv> ev;
         double gapChance = 0.45 - 0.25 * ps();
-        for (int k = 0; k < steps; ++k) { if (prnd() < gapChance) continue;
-            int deg = prndi(0, 9); double f = note(deg, 4); int midi = (int)std::lround(69 + 12 * std::log2(f / 440.0));
+        for (int k = 0; k < steps; ++k) { if (p.oneHit && !ev.empty()) break; if (prnd() < gapChance) continue;
+            int deg = prndi(0, 9); notesOut.push_back({ k * s32 / sr, semisOf(deg), s16 * 0.5, 0.85f }); double f = note(deg, 4); int midi = (int)std::lround(69 + 12 * std::log2(f / 440.0));
             bool slide = prnd() < 0.25 + 0.4 * ps(); int t = k * s32;
             ev.push_back({ t, 0, midi, prnd() < 0.25 ? 120 : 80 }); ev.push_back({ t + (slide ? s32 + s32 / 6 : s32 * 2 / 3), 1, midi, 0 }); }
         std::sort(ev.begin(), ev.end(), [](auto& a, auto& b) { return a.offset < b.offset || (a.offset == b.offset && a.type > b.type); });
@@ -1073,7 +1077,8 @@ private:
         return o; }
     void acidArp() {
         shaman::AcidEngine e; e.prepare(sr); int s16i = (int)(s16 * sr); auto deg = arpDegrees(); std::vector<shaman::MidiEv> ev;
-        for (int k = 0; k < p.lengthBars * 16; ++k) { double f = note(deg[k % deg.size()], 3); int midi = (int)std::lround(69 + 12 * std::log2(f / 440.0)); bool sl = prnd() < 0.2 + 0.3 * ps();
+        for (int k = 0; k < p.lengthBars * 16; ++k) { if (p.oneHit && k > 0) break; double f = note(deg[k % deg.size()], 3); int midi = (int)std::lround(69 + 12 * std::log2(f / 440.0)); bool sl = prnd() < 0.2 + 0.3 * ps();
+            notesOut.push_back({ k * s16, semisOf(deg[k % deg.size()]), s16 * 0.9, k % 4 == 0 ? 1.0f : 0.75f });
             ev.push_back({ k * s16i, 0, midi, k % 4 == 0 ? 120 : 80 }); ev.push_back({ k * s16i + (sl ? s16i + s16i / 6 : s16i / 2), 1, midi, 0 }); }
         std::sort(ev.begin(), ev.end(), [](auto& a, auto& b) { return a.offset < b.offset || (a.offset == b.offset && a.type > b.type); });
         std::vector<float> y(N); size_t k = 0;
@@ -1093,7 +1098,7 @@ private:
     }
     void pluckArp() {
         auto deg = arpDegrees();
-        for (int k = 0; k < p.lengthBars * 16; ++k) { if (prnd() < 0.15 * (1 - ps())) continue; double f = note(deg[k % deg.size()], 4); size_t D = std::max<size_t>(2, (size_t)(sr / f));
+        for (int k = 0; k < p.lengthBars * 16; ++k) { if (p.oneHit && k > 0) break; if (prnd() < 0.15 * (1 - ps())) continue; notesOut.push_back({ k * s16, semisOf(deg[k % deg.size()]), s16 * 0.9, 0.85f }); double f = note(deg[k % deg.size()], 4); size_t D = std::max<size_t>(2, (size_t)(sr / f));
             std::vector<double> buf(D); for (auto& v : buf) v = noise() * 0.5; std::vector<double> s(at(0.6)); size_t w = 0; double damp = 0.996 - 0.006 * (1 - ps());
             for (size_t i = 0; i < s.size(); ++i) { double a = buf[w], b = buf[(w + 1) % D]; double v = damp * 0.5 * (a + b); buf[w] = v; w = (w + 1) % D; s[i] = a; }
             fade(s, at(0.0005), at(0.02)); add(mono, at(k * s16), s, k % 4 == 0 ? 0.9 : 0.65); }
@@ -2508,8 +2513,10 @@ private:
         std::vector<NoteEv> ev; int deg = prndi(lo, hi); std::vector<int> pat(16); for (int k = 0; k < 16; ++k) pat[(size_t) k] = k == 0 || prnd() < dens;
         std::vector<int> dg(16); for (int k = 0; k < 16; ++k) { deg = stepwise ? std::clamp(deg + prndi(-2, 2), lo, hi) : prndi(lo, hi); dg[(size_t) k] = deg; }
         int steps = (int) std::round(total() / step);
+        if (p.oneHit) return { { 0.0, 0, std::max(step, beat) } };   // PLAY BY KEYS: one root note
         for (int k = 0; k < steps; ++k) { if (!pat[(size_t) (k % 16)]) continue; int nx = k + 1; while (nx < steps && !pat[(size_t) (nx % 16)]) ++nx;
-            ev.push_back({ k * step, dg[(size_t) (k % 16)], (nx - k) * step }); }
+            ev.push_back({ k * step, dg[(size_t) (k % 16)], (nx - k) * step });
+            notesOut.push_back({ k * step, semisOf(dg[(size_t) (k % 16)]), (nx - k) * step * 0.9, k % 4 == 0 ? 1.0f : 0.8f }); }
         return ev; }
 
     void instSitar() { stereoInit(); auto ev = phrase(ps() > 0.6 ? s16 : s16 * 2, 0.45 + 0.3 * ps(), 0, 9, true);
@@ -2628,7 +2635,8 @@ private:
         fade(s, at(0.0005), at(std::min(0.02, dur * 0.3))); return s; }
     template <class F> void grid(double step, double dens, F hit) {      // calls hit(k, t) on a 16-step pattern repeated over the length
         std::vector<int> pat(16); for (int k = 0; k < 16; ++k) pat[(size_t) k] = k == 0 || prnd() < dens;
-        for (int k = 0; k < (int) std::round(total() / step); ++k) if (pat[(size_t) (k % 16)]) hit(k, k * step); }
+        if (p.oneHit) { hit(0, 0.0); return; }
+        for (int k = 0; k < (int) std::round(total() / step); ++k) if (pat[(size_t) (k % 16)]) { hit(k, k * step); notesOut.push_back({ k * step, 0.0, step * 0.9, k % 4 == 0 ? 1.0f : 0.75f }); } }
 
     // --- Tribal
     void trDjembe() { stereoInit(); grid(s16, 0.35 + 0.3 * ps(), [&](int k, double t) { int kind = k % 4 == 0 ? 0 : rndi(1, 2);
