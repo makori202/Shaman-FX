@@ -87,14 +87,35 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
     fxPct("fxdly_fb", "FX Delay Feedback", 0.45f); fxPct("fxdly_tone", "FX Delay Tone", 0.35f); fxPct("fxdly_mix", "FX Delay Mix", 0.3f);
     fxOn("fxrev_on", "FX Reverb On"); fxPct("fxrev_size", "FX Reverb Size", 0.6f); fxPct("fxrev_damp", "FX Reverb Damp", 0.4f); fxPct("fxrev_mix", "FX Reverb Mix", 0.25f);
     fxOn("fxrev_freeze", "FX Reverb Freeze");
-    fxOn("fxduck_on", "FX Duck On"); fxPct("fxduck_depth", "FX Duck Depth", 0.6f); fxPct("fxduck_rel", "FX Duck Release", 0.5f);    return { p.begin(), p.end() };
+    fxOn("fxduck_on", "FX Duck On"); fxPct("fxduck_depth", "FX Duck Depth", 0.6f); fxPct("fxduck_rel", "FX Duck Release", 0.5f);
+    // 2.12 (version 7, appended): MOTION LFO destinations / feel / trigger / smooth / rise, FX upgrades, RISE (accelerating glitch riser)
+    auto v7pct = [&](const char* id, const char* name, float def) { p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { id, 7 }, name, NormalisableRange<float>(0, 1), def, pct)); };
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "lfodest", 7 }, "LFO Destination", StringArray { "CUTOFF", "VOLUME", "PAN", "CUTOFF + PAN" }, 0));
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "lfofeel", 7 }, "LFO Feel", StringArray { "STRAIGHT", "DOTTED", "TRIPLET" }, 0));
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "lfotrig", 7 }, "LFO Trigger", StringArray { "SYNC", "NOTE" }, 0));
+    v7pct("lfosmooth", "LFO Smooth", 0.0f);
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "lforise", 7 }, "LFO Rise", NormalisableRange<float>(0, 1), 0.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return v < 0.005f ? String("off") : String(v * 16.0f, 1) + " beats"; })));
+    v7pct("fxdly_duck", "FX Delay Duck", 0.0f);
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "fxrev_pre", 7 }, "FX Reverb Pre-Delay", NormalisableRange<float>(0, 250, 0, 0.6f), 20.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(roundToInt(v)) + " ms"; })));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "fxrev_lowcut", 7 }, "FX Reverb Low Cut", NormalisableRange<float>(20, 1000, 0, 0.4f), 200.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return String(roundToInt(v)) + " Hz"; })));
+    v7pct("fxpha_center", "FX Phaser Center", 0.5f);
+    p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "fxrise_on", 7 }, "FX Rise Go", false));
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "fxrise_len", 7 }, "FX Rise Length", StringArray { "2 bars", "4 bars", "8 bars", "16 bars" }, 2));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "fxrise_pitch", 7 }, "FX Rise Pitch", NormalisableRange<float>(0, 24, 1), 12.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction([](float v, int) { return "+" + String(roundToInt(v)) + " st"; })));
+    return { p.begin(), p.end() };
 }
 
 shamanfx::ShapeParams ShamanFXProcessor::shapeParams() const {
     auto v = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); };
     shamanfx::ShapeParams s; s.type = (int) v("ftype"); s.cutoff = v("cutoff"); s.res = v("res"); s.drive = v("drive");
     s.lfoRate = (int) v("lforate"); s.lfoShape = (int) v("lfoshape"); s.lfoDepth = v("lfodepth"); s.envAmt = v("envamt"); s.envDecay = v("envdecay");
-    s.width = v("width"); s.voiceMode = true; return s;
+    s.width = v("width"); s.voiceMode = true;
+    s.lfoDest = (int) v("lfodest"); s.lfoFeel = (int) v("lfofeel"); s.lfoTrig = (int) v("lfotrig"); s.lfoSmooth = v("lfosmooth"); s.lfoRise = v("lforise");   // 2.12
+    return s;
 }
 shamanfx::VoiceChainParams ShamanFXProcessor::chainParams() const {   // v2.9: the per-voice synth chain (same knobs as SHAPE + filter envelope)
     auto v = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); };
@@ -123,14 +144,16 @@ ShamanFXProcessor::~ShamanFXProcessor() { signalThreadShouldExit(); keyPool->rem
 bool ShamanFXProcessor::isBusesLayoutSupported(const BusesLayout& l) const {
     auto o = l.getMainOutputChannelSet(); return o == AudioChannelSet::stereo() || o == AudioChannelSet::mono();
 }
-void ShamanFXProcessor::prepareToPlay(double sr, int) { if (sr != sampleRateA.load()) { sampleRateA = sr; requestRender(); } shape.prepare(sr); shapeReady = true; fx.prepare(sr); fxReady = true; }
+void ShamanFXProcessor::prepareToPlay(double sr, int) { if (sr != sampleRateA.load()) { sampleRateA = sr; requestRender(); } shape.prepare(sr); shapeReady = true; fx.prepare(sr); fxReady = true; liveTone.prepare(sr); }
 shamanfx::FxParams ShamanFXProcessor::fxParams() const {
     auto v = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); }; auto on = [&](const char* id) { return v(id) > 0.5; };
     shamanfx::FxParams f; f.drvOn = on("fxdrv_on"); f.drvType = (int) v("fxdrv_type"); f.drvAmt = v("fxdrv_amt"); f.drvTone = v("fxdrv_tone"); f.drvMix = v("fxdrv_mix");
     f.phaOn = on("fxpha_on"); f.phaRate = (int) v("fxpha_rate"); f.phaDepth = v("fxpha_depth"); f.phaFb = v("fxpha_fb"); f.phaMix = v("fxpha_mix");
     f.dlyOn = on("fxdly_on"); f.dlyTime = (int) v("fxdly_time"); f.dlyFb = v("fxdly_fb"); f.dlyTone = v("fxdly_tone"); f.dlyMix = v("fxdly_mix");
     f.revOn = on("fxrev_on"); f.revSize = v("fxrev_size"); f.revDamp = v("fxrev_damp"); f.revMix = v("fxrev_mix"); f.revFreeze = on("fxrev_freeze");
-    f.duckOn = on("fxduck_on"); f.duckDepth = v("fxduck_depth"); f.duckRel = v("fxduck_rel"); return f;
+    f.duckOn = on("fxduck_on"); f.duckDepth = v("fxduck_depth"); f.duckRel = v("fxduck_rel");
+    f.dlyDuck = v("fxdly_duck"); f.revPre = v("fxrev_pre"); f.revLowCut = v("fxrev_lowcut"); f.phaCenter = v("fxpha_center");   // 2.12
+    static const int riseBars[] = { 2, 4, 8, 16 }; f.riseBars = riseBars[jlimit(0, 3, (int) v("fxrise_len"))]; f.risePitch = v("fxrise_pitch"); return f;
 }
 
 int ShamanFXProcessor::currentPreset() const { return (int) apvts.getRawParameterValue("preset")->load(); }
@@ -138,9 +161,9 @@ int ShamanFXProcessor::currentPreset() const { return (int) apvts.getRawParamete
 shamanfx::SoundParams ShamanFXProcessor::currentSound() const {
     auto v = [this](const char* id) { return apvts.getRawParameterValue(id)->load(); };
     shamanfx::SoundParams sp = shamanfx::presets()[(size_t) jlimit(0, shamanfx::numPresets() - 1, currentPreset())].sp;
-    sp.key = (int) v("key"); sp.scale = (int) v("scale"); sp.psych = v("psych"); sp.tone = v("tone"); sp.space = v("space");
+    sp.key = (int) v("key"); sp.scale = (int) v("scale"); sp.psych = v("psych"); sp.space = v("space");   // sp.tone = the preset's own (2.12)
     sp.lengthBars = kLengths[jlimit(0, 4, (int) v("length"))]; sp.sub = v("sub") > 0.5f; sp.seed += (unsigned) v("variation") * 7919u;
-    sp.bpm = hostBpm.load(); sp.tone = 1.0;   // TONE is a live filter on the output (instant); the render stays bright
+    sp.bpm = hostBpm.load();   // 2.12: rendered with the preset's TONE (= the dragged WAV); the TONE knob acts live, relative to it (core/Tone.h)
     sp.octave = (int) v("octave") - 2;
     sp.patternSeed = (unsigned) v("patternvar"); sp.soundSeed = (unsigned) v("soundvar");
     return sp;
@@ -166,8 +189,11 @@ void ShamanFXProcessor::selectPreset(int index) {        // message thread
         if (fam == shamanfx::AcidSquiggle || fam == shamanfx::AcidArp || fam == shamanfx::PcAcidRun || fam == shamanfx::AcidRiser) ft = shamanfx::FiltLadder;
         else if (c == shamanfx::CatRisers) ft = shamanfx::FiltHP;
         else if (c == shamanfx::CatAtmos || c == shamanfx::CatDark) ft = shamanfx::FiltLP24;
-        set("ftype", (float) ft); set("cutoff", ft == shamanfx::FiltHP ? 40.0f : 16000.0f);   // 2.10.1: a high-pass starts all the way DOWN (= open). It sat at 16 kHz and cut the risers to a whisper set("res", 0); set("drive", 0); set("lforate", 4); set("lfoshape", 0); set("lfodepth", 0);
+        set("ftype", (float) ft); set("cutoff", ft == shamanfx::FiltHP ? 40.0f : 16000.0f);   // 2.10.1: a high-pass starts all the way DOWN (= open). It sat at 16 kHz and cut the risers to a whisper
+        // 2.12: these resets had slipped into the comment above in 2.11 - RES / DRIVE / LFO stayed from the previous preset (measured: resonance whistle, drive grit)
+        set("res", 0); set("drive", 0); set("lforate", 4); set("lfoshape", 0); set("lfodepth", 0);
         set("envamt", 0); set("envdecay", 0.4f); set("width", 1); set("reverse", 0); set("octave", 2);
+        set("lfodest", 0); set("lfofeel", 0); set("lfotrig", 0); set("lfosmooth", 0); set("lforise", 0);   // 2.12
         set("fatk", 0.005f); set("fsus", 0); set("frel", 0.4f);
         // 2.9.1: the VOICE panel fits the sound (Yaniv: "it stays the same between presets - I have to change it by hand").
         // One template per kind of sound: amp envelope, voice mode + glide, filter-envelope shape (its AMOUNT stays 0 = the sound as designed;
@@ -349,6 +375,7 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
             if (now && now != v.buf && v.xf == 0) { v.old = v.buf; v.oldPos = v.pos; v.buf = now; v.xf = v.xfLen = kXfade; } }
     }
     auto startVoice = [this, hold](int t0, const Buffer& b, float gain, int source, int note, float vel) {
+        shape.noteOn();   // 2.12: LFO NOTE trigger / RISE
         if (!b) return;
         Voice* slot = nullptr; for (auto& v : voices) if (!v.active) { slot = &v; break; }
         if (!slot) { slot = &voices[0]; for (auto& v : voices) if (v.played > slot->played) slot = &v; }   // steal the oldest
@@ -399,13 +426,18 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     if (lk.owns_lock()) { mb = mainBuf; mbB = mainBufB; for (int p = 0; p < numPads; ++p) { pb[p] = padBuf[(size_t) p]; pbB[p] = padBufB[(size_t) p]; } lk.unlock(); }
 
     const float target = Decibels::decibelsToGain(apvts.getRawParameterValue("volume")->load());
-    const float toneT = apvts.getRawParameterValue("tone")->load();
+    const double toneT = apvts.getRawParameterValue("tone")->load(), toneBaked = bakedTone();
     const bool rev = apvts.getRawParameterValue("reverse")->load() > 0.5f;
     if (!shapeReady) { shape.prepare(sampleRateA.load()); shapeReady = true; }
     if (!fxReady) { fx.prepare(sampleRateA.load()); fxReady = true; }
     const auto fxp = fxParams();
-    shape.set(shapeParams()); vcpNow = chainParams();
-    const double lfoDepth = apvts.getRawParameterValue("lfodepth")->load();
+    {   // 2.12 RISE: GO from the button (toggle: go / stop) or from automation (ON = go, OFF before the end = stop)
+        const bool rp = apvts.getRawParameterValue("fxrise_on")->load() > 0.5f;
+        if (rp && !riseParamPrev) { fx.riseGo(); riseByParam = true; }
+        if (!rp && riseParamPrev && riseByParam) { fx.riseCancel(); riseByParam = false; }
+        riseParamPrev = rp;
+        if (riseClick.exchange(0) != 0) { if (riseView.load() < -0.9f) fx.riseGo(); else fx.riseCancel(); riseByParam = false; } }
+    const auto shp = shapeParams(); shape.set(shp); vcpNow = chainParams();
     const double bpmNow = hostBpm.load(), beatsPerSample = bpmNow / 60.0 / sampleRateA.load();
     float* L = buffer.getWritePointer(0); float* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer(1) : nullptr;
     const float relStep = 1.0f / (0.04f * (float) sampleRateA.load());     // 40 ms: STOP / transport stop
@@ -426,10 +458,7 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
                 if (v.played < v.minLen) v.pendingRelease = true;           // short tap: finish the minimum length first
                 else { v.release = true; v.relStep = v.relSoft > 0 ? v.relSoft : relSoft; v.ch.noteOff(); } } }
         volGain += (target - volGain) * 0.001f;
-        toneS += (toneT - toneS) * 0.0015f;
-        if ((i & 31) == 0) {   // TONE: 300 Hz (dark) to 18 kHz (open)
-            double fc = 300.0 * std::pow(18000.0 / 300.0, (double) toneS); toneG = (float) std::tan(M_PI * std::min(fc, srd * 0.45) / srd); }
-        float l = 0, r = 0; lfoOctNow = 4.0 * lfoDepth * shape.lfoValue();      // the LFO moves every voice's cutoff (+-4 octaves)
+        float l = 0, r = 0; lfoOctNow = shamanfx::Shape::lfoCutoffOct(shp, vcpNow.cutoff, shape.lfoValue());   // 2.12: whole swing inside the audible range
         bendMul = std::pow(2.0, bendSemis / 12.0);
         for (auto& v : voices) { if (!v.active) continue;
             if (v.pendingRelease && v.played >= v.minLen) { v.pendingRelease = false; v.release = true; v.relStep = v.relSoft > 0 ? v.relSoft : relSoft; v.ch.noteOff(); }
@@ -458,17 +487,14 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
             const float ga = v.gain * v.env * (float) v.adsr;
             l += vl * ga; r += vr * ga; ++v.pos; ++v.played; }
         { float kl = 0, kr = 0; renderKeySample(kl, kr); l += kl; r += kr; }
-        // live TONE: 2-pole TPT low-pass, smooth under modulation
-        auto lp = [&](float x, float* z) { float g = toneG, k = 1.414f, a1 = 1 / (1 + g * (g + k));
-            float v3 = x - z[1], v1 = a1 * z[0] + g * a1 * v3, v2 = z[1] + g * v1; z[0] = 2 * v1 - z[0]; z[1] = 2 * v2 - z[1]; return v2; };
-        l = lp(l, zl); r = lp(r, zr);
+        liveTone.process(l, r, toneT, toneBaked);                         // 2.12: TONE relative to the rendered tone (neutral = the WAV)
         fx.process(l, r, fxp, ppq0 < 0 ? -1.0 : ppq0 + i * beatsPerSample, bpmNow);     // 2.11 live FX rack (DRIVE PHASER DELAY REVERB DUCK)
         shape.process(l, r, ppq0 < 0 ? -1.0 : ppq0 + i * beatsPerSample, bpmNow);    // LFO + WIDTH
         l *= volGain; r *= volGain;
         auto sc = [](float x) { float a = std::abs(x); return a < 0.9f ? x : std::copysign(0.9f + 0.099f * std::tanh((a - 0.9f) / 0.099f), x); };
         L[i] = sc(l); if (R) R[i] = sc(r); else L[i] = sc(0.5f * (l + r));
     }
-    lfoView = (float) shape.lfoValue();
+    lfoView = (float) shape.lfoValue(); riseView = (float) fx.riseProgress();
     {   double fc = -1; uint64_t newest = 0; size_t mostPlayed = SIZE_MAX;                // the GUI shows the cutoff of the newest sounding voice
         for (auto& k : keyVoices) if (k.active && k.stage < 2 && k.age >= newest) { newest = k.age; fc = k.ch.cutoffNow(); }
         if (fc < 0) for (auto& v : voices) if (v.active && !v.release && v.played < mostPlayed) { mostPlayed = v.played; fc = v.ch.cutoffNow(); }
@@ -481,22 +507,24 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
 }
 
 File ShamanFXProcessor::renderToWavFile() {
-    auto sp = currentSound(); sp.tone = apvts.getRawParameterValue("tone")->load();   // the file sounds like what you hear
+    auto sp = currentSound();   // 2.12: the preset's tone, + the live TONE stage below = exactly what you hear
     const double SR = sampleRateA.load() > 8000 ? sampleRateA.load() : 48000;   // 2.9.1: the project's own rate - the WAV = exactly what the plugin plays
     shamanfx::Gen g(SR); const bool lp = loopWanted(currentPreset());
     auto s = lp ? shamanfx::renderLoop(g, sp) : g.render(sp);
     if (apvts.getRawParameterValue("reverse")->load() > 0.5f) { std::reverse(s.L.begin(), s.L.end()); std::reverse(s.R.begin(), s.R.end()); }
+    auto v0 = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); };
     {   // v2.9: the file = what you hear when you press PLAY: the same voice chain (amp A/D/S, drive, filter + its envelope, keytrack at the
         // root, full velocity), the same LFO and WIDTH. LOOP: one silent pass first, so the filter / envelope state at the end = at the start.
-        shamanfx::Shape sh; sh.prepare(SR); sh.set(shapeParams()); sh.reset();
-        shamanfx::VoiceChain ch; ch.prepare(SR); const auto cp = chainParams(); ch.noteOn(rootMidi(), 1.0, cp);
+        const auto shpE = shapeParams(); shamanfx::Shape sh; sh.prepare(SR); sh.set(shpE); sh.reset();
+        shamanfx::VoiceChain ch; ch.prepare(SR); const auto cp = chainParams(); ch.noteOn(rootMidi(), 1.0, cp); sh.noteOn();
+        shamanfx::LiveTone lt; lt.prepare(SR); const double toneK = v0("tone"), toneB = bakedTone();
         shamanfx::FxRack rack; rack.prepare(SR); const auto fxp = fxParams();   // 2.11: the live FX are in the file too (LOOP: their tails wrap around)
         auto v = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); };
-        const double atk = 1.0 / (std::max(0.001, v("katk")) * SR), dec = std::exp(-4.6 / (std::max(0.01, v("kdec")) * SR)), sus = v("ksus"), lfoDepth = v("lfodepth");
+        const double atk = 1.0 / (std::max(0.001, v("katk")) * SR), dec = std::exp(-4.6 / (std::max(0.01, v("kdec")) * SR)), sus = v("ksus");
         double adsr = lp ? sus : 0; int ast = lp ? 1 : 0;
         const double bps = sp.bpm / 60.0 / SR; float pk = 0;
         auto run = [&](float& a, float& b, size_t i) { if (!lp) { if (ast == 0) { adsr += atk; if (adsr >= 1) { adsr = 1; ast = 1; } } else adsr = sus + (adsr - sus) * dec; }
-            ch.process(a, b, cp, 4.0 * lfoDepth * sh.lfoValue()); a = (float) (a * adsr); b = (float) (b * adsr); rack.process(a, b, fxp, i * bps, sp.bpm); sh.process(a, b, i * bps, sp.bpm); };
+            ch.process(a, b, cp, shamanfx::Shape::lfoCutoffOct(shpE, cp.cutoff, sh.lfoValue())); a = (float) (a * adsr); b = (float) (b * adsr); lt.process(a, b, toneK, toneB); rack.process(a, b, fxp, i * bps, sp.bpm); sh.process(a, b, i * bps, sp.bpm); };
         if (lp) for (size_t i = 0; i < s.size(); ++i) { float a = s.L[i], b = s.R[i]; run(a, b, i); }
         for (size_t i = 0; i < s.size(); ++i) { run(s.L[i], s.R[i], i); pk = std::max(pk, std::max(std::abs(s.L[i]), std::abs(s.R[i]))); }
         if (pk > 0.98f) { float g2 = 0.98f / pk; for (size_t i = 0; i < s.size(); ++i) { s.L[i] *= g2; s.R[i] *= g2; } } }
@@ -617,6 +645,7 @@ void ShamanFXProcessor::keysStopAll() {
 void ShamanFXProcessor::keyNoteOn(int note, float g, float vel) {
     note = jlimit(0, 127, note);
     KeyBuf kn = nearestKey(note); if (!kn) return;                  // nothing rendered yet (first ~30 ms after a change)
+    shape.noteOn();                                                   // 2.12: LFO NOTE trigger / RISE
     const double fast = std::exp(-6.9 / (0.03 * kSr));
     if (kMode == 0) {                                                 // POLY
         for (auto& v : keyVoices) if (v.active && v.note == note && v.stage < 2) { v.stage = 2; v.relCoef = fast; }

@@ -1,4 +1,4 @@
-// SHAMAN FX 2.11 live FX rack tests (CI): every module measured.
+// SHAMAN FX live FX rack tests (CI): every module measured (2.11), 2.12 upgrades + RISE.
 #include "../core/FxRack.h"
 #include <cstdio>
 #include <random>
@@ -41,5 +41,65 @@ int main() {
     { FxRack fx; fx.prepare(SR); FxParams p; p.drvOn = p.phaOn = p.dlyOn = p.revOn = p.duckOn = true; bool ok = true;
       for (int i = 0; i < (int) (SR * 60); ++i) { float l = i < SR ? 0.5f * (float) std::sin(i * 0.05) : 0.0f, r = l; fx.process(l, r, p, -1, 145); if (!std::isfinite(l) || std::fabs(l) > 4) ok = false; }
       float l = 0, r = 0; fx.process(l, r, p, -1, 145); CHECK(ok && std::fabs(l) < 1e-3, "everything on, 60 s (59 of silence): stays finite, rings out (%.2e)", (double) std::fabs(l)); }
+
+    // ---------------- 2.12
+    auto goertzel = [](const std::vector<float>& y, size_t from, double f) { double w = 2 * std::cos(2 * M_PI * f / SR), s1 = 0, s2 = 0;
+        for (size_t i = from; i < y.size(); ++i) { const double s0 = y[i] + w * s1 - s2; s2 = s1; s1 = s0; } return s1 * s1 + s2 * s2 - w * s1 * s2; };
+    {   // switching modules on and off never clicks: a steady sine, modules toggled every 0.25 s, compared with the same modules left on
+        auto run = [&](bool toggle) { FxRack fx; fx.prepare(SR); FxParams p; double worst = 0, prev = 0; const double w = 2 * M_PI * 440 / SR;
+            for (int i = 0; i < (int) (SR * 4); ++i) { const int ph = (int) (i / (SR * 0.25));
+                p.drvOn = toggle ? ph % 2 : true; p.phaOn = toggle ? (ph / 2) % 2 : true; p.dlyOn = toggle ? (ph / 4) % 2 : true; p.revOn = toggle ? (ph / 3) % 2 : true;
+                p.drvType = 0; p.drvAmt = 0.4; p.dlyMix = 0.3;
+                float l = (float) (0.5 * std::sin(w * i)), r = l; fx.process(l, r, p, i / SR * 2, 120); const double d2 = l - prev; if (i > (int) (SR * 0.3)) worst = std::max(worst, std::fabs(d2)); prev = l; }
+            return worst; };
+        const double tog = run(true), steady = std::max(run(false), 0.5 * 2 * M_PI * 440 / SR);
+        CHECK(tog < steady * 1.3, "switching DRIVE / PHASER / DELAY / REVERB on and off: no click (largest step %.3f, with everything simply on %.3f)", tog, steady); }
+    {   // DELAY switched off: the echoes ring out (like a send), then the rack is bit-exact again
+        FxRack fx; fx.prepare(SR); FxParams p; p.dlyOn = true; p.dlyTime = 3; p.dlyFb = 0.4; p.dlyMix = 1; double echo = 0; bool same = true;
+        for (int i = 0; i < (int) (SR * 12); ++i) { if (i == 2000 + (int) (SR * 0.1)) p.dlyOn = false; float a = i == 2000 ? 1.0f : 0.0f, l = a, r = a; fx.process(l, r, p, -1, 120);
+            if (i > 25000 && i < 27000) echo = std::max(echo, (double) std::fabs(l)); if (i > SR * 11 && (l != a || r != a)) same = false; }
+        float a = 0.3f, l = a, r = a; fx.process(l, r, p, -1, 120);
+        CHECK(echo > 0.2 && same && l == a, "DELAY off after 100 ms: the 500 ms echo still rings (%.2f), later the rack is bit-exact again", echo); }
+    {   // DELAY DUCK: echoes step back while the sound plays, bloom when it stops
+        auto run = [&](double duck, double& under, double& gap) { FxRack fx; fx.prepare(SR); FxParams p; p.dlyOn = true; p.dlyTime = 1; p.dlyFb = 0.5; p.dlyMix = 1; p.dlyDuck = duck;
+            std::mt19937 g(7); std::normal_distribution<double> n(0, 0.2); under = gap = 0;
+            for (int i = 0; i < (int) (SR * 3); ++i) { const float x = i < SR * 2 ? (float) n(g) : 0.0f; float l = x, r = x; fx.process(l, r, p, -1, 120);
+                const double wet = l - x; if (i > SR && i < SR * 2) under += wet * wet; if (i > SR * 2.25 && i < SR * 2.6) gap += wet * wet; } };
+        double u0, g0, u1, g1; run(0, u0, g0); run(1, u1, g1);
+        CHECK(10 * std::log10(u1 / u0) < -9 && 10 * std::log10(g1 / g0) > -3, "DELAY DUCK: echoes under the sound %.1f dB, once it stops they come back (%.1f dB)",
+              10 * std::log10(u1 / u0), 10 * std::log10(g1 / g0)); }
+    {   // REVERB LOW CUT keeps the low end out of the wash
+        auto wash = [&](double cut, double f) { FxRack fx; fx.prepare(SR); FxParams p; p.revOn = true; p.revMix = 1; p.revLowCut = cut; p.revSize = 0.6; std::vector<float> y;
+            for (int i = 0; i < (int) (SR * 2); ++i) { float x = (float) (0.3 * std::sin(2 * M_PI * f * i / SR)), l = x, r = x; fx.process(l, r, p, -1, 120); y.push_back(l - 0.5f * x); }
+            return goertzel(y, (size_t) SR, f); };
+        const double low = 10 * std::log10(wash(250, 60) / wash(20, 60)), high = 10 * std::log10(wash(250, 2000) / wash(20, 2000));
+        CHECK(low < -10 && std::fabs(high) < 2, "REVERB LOW CUT 250 Hz: 60 Hz in the wash %.1f dB, 2 kHz %.1f dB", low, high); }
+    {   // REVERB PRE-DELAY moves the start of the wash
+        auto onset = [&](double pre) { FxRack fx; fx.prepare(SR); FxParams p; p.revOn = true; p.revMix = 1; p.revPre = pre; p.revLowCut = 20;
+            for (int i = 0; i < (int) SR; ++i) { float x = i < 48 ? 0.8f : 0.0f, l = x, r = x; fx.process(l, r, p, -1, 120); if (i > 60 && std::fabs(l) > 2e-3) return i / SR * 1000; } return -1.0; };
+        const double a = onset(0), b = onset(100);
+        CHECK(std::fabs((b - a) - 100) < 6, "REVERB PRE-DELAY 100 ms: the wash starts %.1f ms later", b - a); }
+    {   // DRIVE TAPE is oversampled: a hard-driven 7 kHz sine leaves almost nothing at the frequencies its harmonics would fold to
+        FxRack fx; fx.prepare(SR); FxParams p; p.drvOn = true; p.drvType = 0; p.drvAmt = 0.8; std::vector<float> y;
+        for (int i = 0; i < (int) (SR * 1.5); ++i) { float x = (float) (0.4 * std::sin(2 * M_PI * 7000 * i / SR)), l = x, r = x; fx.process(l, r, p, -1, 120); y.push_back(l); }
+        const double f0 = goertzel(y, (size_t) (SR / 2), 7000), a1 = goertzel(y, (size_t) (SR / 2), 13000), a2 = goertzel(y, (size_t) (SR / 2), 1000), a3 = goertzel(y, (size_t) (SR / 2), 15000);
+        const double worst = 10 * std::log10(std::max({ a1, a2, a3 }) / f0);
+        CHECK(worst < -45, "DRIVE TAPE 80%% on 7 kHz: folded-back grit at 1 / 13 / 15 kHz %.0f dB under the note", worst); }
+    {   // RISE: waits for the bar, pitches every repeat higher, ends exactly on the bar line, then the sound is untouched again
+        FxRack fx; fx.prepare(SR); FxParams p; p.riseBars = 2; p.risePitch = 12; const double bpm = 120, bps = bpm / 60 / SR;
+        std::vector<float> y; std::vector<double> prog; bool before = true, after = true;
+        for (int i = 0; i < (int) (SR * 7); ++i) { const double beat = i * bps; if (i == (int) (0.5 / bps)) fx.riseGo();
+            float a = (float) (0.4 * std::sin(2 * M_PI * 220 * i / SR)), l = a, r = a; fx.process(l, r, p, beat, bpm); y.push_back(l); prog.push_back(fx.riseProgress());
+            if (beat > 0.6 && beat < 3.99 && l != a) before = false; if (beat > 12.1 && l != a) after = false; }
+        auto freqAt = [&](double b0, double b1) { const size_t i0 = (size_t) (b0 / bps), i1 = (size_t) (b1 / bps); int zc = 0;
+            for (size_t i = i0 + 1; i < i1; ++i) if ((y[i - 1] < 0) != (y[i] < 0)) ++zc; return zc / 2.0 / ((i1 - i0) / SR); };
+        const double fFirst = freqAt(4.05, 4.45), fRepeat = freqAt(5.02, 5.3), fLate = freqAt(8.02, 8.2), fEnd = freqAt(10.51, 10.57);
+        CHECK(before, "RISE pressed mid-bar: the sound is untouched until the next bar line");
+        CHECK(prog[(size_t) (11.99 / bps)] > 0.99 && prog[(size_t) (12.02 / bps)] < -0.9 && after, "RISE of 2 bars ends exactly on the bar line (beat 12) and the sound is untouched after it");
+        CHECK(fFirst < 240 && fRepeat > fFirst * 1.05 && fLate > fRepeat && fEnd > fLate, "RISE: every repeat higher - %.0f Hz (first beat), %.0f, %.0f, %.0f Hz near the end",
+              fFirst, fRepeat, fLate, fEnd); }
+    {   // RISE with the transport stopped starts at once
+        FxRack fx; fx.prepare(SR); FxParams p; p.riseBars = 2; fx.riseGo(); float l = 0.1f, r = 0.1f; fx.process(l, r, p, -1, 120);
+        CHECK(fx.riseProgress() >= 0, "RISE with the transport stopped starts right away"); }
     printf(fails ? "\n%d FX TEST(S) FAILED\n" : "\nALL FX TESTS PASSED\n", fails); return fails ? 1 : 0;
 }

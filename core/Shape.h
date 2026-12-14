@@ -14,6 +14,10 @@ enum LfoShape { LfoSine, LfoTri, LfoSawUp, LfoSawDown, LfoSquare, LfoSH, NumLfoS
 inline const char* filterTypeName(int t) { static const char* n[] = { "LP 12", "LP 24", "BP", "HP", "NOTCH", "LADDER 303" }; return n[std::clamp(t, 0, 5)]; }
 inline const char* lfoShapeName(int s) { static const char* n[] = { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "S&H" }; return n[std::clamp(s, 0, 5)]; }
 inline double lfoBeats(int i) { static const double b[] = { 0.25, 0.5, 1, 2, 4, 8, 16 }; return b[std::clamp(i, 0, 6)]; }   // 1/16 .. 4 bars
+inline const char* lfoDestName(int i) { static const char* n[] = { "CUTOFF", "VOLUME", "PAN", "CUTOFF + PAN" }; return n[std::clamp(i, 0, 3)]; }
+inline const char* lfoFeelName(int i) { static const char* n[] = { "STRAIGHT", "DOTTED", "TRIPLET" }; return n[std::clamp(i, 0, 2)]; }
+inline const char* lfoTrigName(int i) { static const char* n[] = { "SYNC", "NOTE" }; return n[std::clamp(i, 0, 1)]; }
+inline double lfoPeriodBeats(int rate, int feel) { return lfoBeats(rate) * (feel == 1 ? 1.5 : feel == 2 ? 2.0 / 3.0 : 1.0); }
 inline const char* lfoRateName(int i) { static const char* n[] = { "1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars" }; return n[std::clamp(i, 0, 6)]; }
 
 struct ShapeParams {
@@ -26,6 +30,12 @@ struct ShapeParams {
     double envAmt = 0;       // -1..1 = +-5 octaves, retriggered by every note
     double envDecay = 0.4;   // seconds
     double width = 1;        // 0 mono .. 2 extra wide
+    // 2.12 MOTION: where the LFO goes, how it moves
+    int lfoDest = 0;         // 0 CUTOFF, 1 VOLUME, 2 PAN, 3 CUTOFF + PAN
+    double lfoSmooth = 0;    // 0..1: rounds the steps of SQUARE / S&H / SAW (no clicks), softens the others
+    int lfoFeel = 0;         // 0 straight, 1 dotted (x1.5), 2 triplet (x2/3)
+    int lfoTrig = 0;         // 0 SYNC (locked to the song), 1 NOTE (restarts with every note)
+    double lfoRise = 0;      // 0..1 = fade-in over 0 .. 4 bars after a note
     bool voiceMode = false;  // v2.9: drive + filter + envelope run per voice (VoiceChain); the master Shape only runs the LFO and WIDTH
     // the filter is "open" (bit-exact bypass) when it cannot change the sound
     bool filterOpen() const { return (type == FiltLP12 || type == FiltLP24 || type == FiltLadder) && cutoff >= 15900 && lfoDepth < 1e-4 && std::fabs(envAmt) < 1e-4 && res < 1e-4; }
@@ -37,6 +47,17 @@ public:
     void reset() { for (auto& s : st) s = Svf(); lad[0] = Lad(); lad[1] = Lad(); env = 0; wet = target(); smCut = smCut1 = std::log2(p.cutoff); smRes = smRes1 = p.res; freePhase = 0; shVal = 0; lastCycle = -1; }
     void set(const ShapeParams& np) { bool first = !inited; p = np; if (first) { inited = true; reset(); } }
     void trigger() { env = 1; }
+    void noteOn() { pendingNote = true; }   // 2.12: NOTE trigger + RISE start from here
+    // 2.12: the LFO's move on cutoff, in octaves. Depth on a 1.5 curve (fine control low down, 4 octaves at the top) and the swing
+    // moved inside 20 Hz .. 20 kHz: with the cutoff open at 16 kHz the old +-4 octaves spent half of every cycle above the top
+    // of the filter, where it did nothing - now the whole swing is heard.
+    static double lfoCutoffOct(const ShapeParams& sp, double cutoffHz, double lfo) {
+        if (!(sp.lfoDest == 0 || sp.lfoDest == 3) || sp.lfoDepth < 1e-6) return 0;
+        const double d = 4.0 * std::pow(std::clamp(sp.lfoDepth, 0.0, 1.0), 1.5), c = std::max(20.0, cutoffHz);
+        const double up = std::log2(20000.0 / c), down = std::log2(c / 20.0);
+        const double lo = d - down, hi = up - d;                               // the swing [off-d, off+d] must stay inside [-down, up]
+        const double off = lo <= hi ? std::clamp(0.0, lo, hi) : 0.5 * (up - down);
+        return off + d * lfo; }
     double lfoValue() const { return lastLfo; }
     double currentCutoff() const { return curFc; }
     // v2.8: musical resonance curve, Q 0.707 .. 18 on an exponential path (was 0.707 .. 40 squared - far too sharp and harsh)
@@ -60,9 +81,22 @@ public:
     static double magnitudeShown(int type, double fc, double res, double f) { return magnitude(type, fc, res, f) * ((type == FiltLP12 || type == FiltLP24 || type == FiltHP) ? resComp(qOf(res)) : 1.0); }
     // beatPos = host position in quarter notes (or < 0 when the transport is stopped: the LFO then runs free at bpm)
     void process(float& l, float& r, double beatPos, double bpm) {
-        if (p.voiceMode) { double ph;                                       // v2.9: LFO (read by the voices) + WIDTH only
-            if (beatPos >= 0) ph = beatPos / lfoBeats(p.lfoRate); else { freePhase += bpm / 60.0 / lfoBeats(p.lfoRate) / sr; ph = freePhase; }
-            lastLfo = lfoAt(ph);
+        if (p.voiceMode) {                                                    // v2.9: LFO (read by the voices) + WIDTH only
+            // 2.12: one clock in beats (the song's, or our own when stopped), STRAIGHT / DOTTED / TRIPLET, SYNC or NOTE trigger,
+            // SMOOTH (slew), RISE (fade in after a note), and the LFO can move VOLUME and PAN too
+            if (beatPos >= 0) clock = beatPos; else clock += bpm / 60.0 / sr;
+            if (pendingNote) { pendingNote = false; trigBeat = clock; riseBeat = clock; if (p.lfoTrig == 1) { lastCycle = -1; } }
+            const double per = lfoPeriodBeats(p.lfoRate, p.lfoFeel);
+            const double ph = p.lfoTrig == 1 ? (clock - trigBeat) / per + 0.25 * (p.lfoShape == LfoSine ? 1 : 0) : clock / per;   // NOTE: a sine starts at its top
+            double raw = lfoAt(ph);
+            if (p.lfoSmooth > 1e-4) { const double tau = p.lfoSmooth * p.lfoSmooth * per * 60.0 / std::max(20.0, bpm) * 0.35;
+                smLfo += (raw - smLfo) * (1 - std::exp(-1 / (std::max(1e-4, tau) * sr))); raw = smLfo; } else smLfo = raw;
+            double rise = 1; if (p.lfoRise > 1e-4) rise = std::clamp((clock - riseBeat) / (p.lfoRise * 16.0), 0.0, 1.0);
+            lastLfo = raw * rise;
+            const double dep = std::clamp(p.lfoDepth, 0.0, 1.0);
+            if (p.lfoDest == 1 && dep > 1e-6) { const double gv = 1 - dep * 0.5 * (1 - lastLfo); l = (float) (l * gv); r = (float) (r * gv); }   // VOLUME: dips, never louder
+            if ((p.lfoDest == 2 || p.lfoDest == 3) && dep > 1e-6) { const double pan = std::clamp(lastLfo * dep, -1.0, 1.0), a = (pan + 1) * M_PI / 4;
+                l = (float) (l * std::cos(a) * 1.41421356); r = (float) (r * std::sin(a) * 1.41421356); }                                          // PAN: equal power
             if (std::fabs(p.width - 1) > 1e-4) { double m = 0.5 * (l + r), s2 = 0.5 * (l - r) * p.width; l = (float) (m + s2); r = (float) (m - s2); }
             return; }
         // drive
@@ -139,6 +173,6 @@ private:
         }
     }
     double sr = 44100; ShapeParams p; bool inited = false; Svf st[4]; struct Lad { double s[4] = {}, y[4] = {}, prevIn = 0; } lad[2]; double curFc = 16000, curQ = 0.707, curRes = 0;
-    double env = 0, wet = 0, smCut = 14.3, smRes = 0, smCut1 = 14.3, smRes1 = 0, freePhase = 0, shVal = 0, lastLfo = 0; int64_t lastCycle = -1;
+    double env = 0, wet = 0, smCut = 14.3, smRes = 0, smCut1 = 14.3, smRes1 = 0, freePhase = 0, shVal = 0, lastLfo = 0, clock = 0, trigBeat = 0, riseBeat = -1e9, smLfo = 0; bool pendingNote = false; int64_t lastCycle = -1;
 };
 } // namespace shamanfx

@@ -1,3 +1,4 @@
+#include <complex>
 #include <map>
 #include <set>
 // Simulates pad playback through the real processor: a tap and a long hold. Prints how long the tap sounds and how smooth the loop is.
@@ -63,11 +64,38 @@ int main(int argc, char** argv) {
         set("fxrev_on", 0); set("fxdly_on", 0); runFor(0.1, nullptr); const double w0 = wavTail(); set("fxrev_on", 1); set("fxdly_on", 1); runFor(0.1, nullptr); const double w1 = wavTail();
         printf("%s DRAG WAV contains the FX: tail energy %.1f dB without, %.1f dB with\n", w1 > w0 + 3 ? "ok:  " : "FAIL:", w0, w1);
         set("fxrev_on", 0); set("fxdly_on", 0); return 0; }
+    if (argc > 1 && String(argv[1]) == "clean") {   // 2.12: PLAY at a preset's defaults = the rendered sound (= DRAG WAV) in every band, also after knobs were left turned on the previous preset
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto fftBand = [&](const std::vector<double>& x, double lo, double hi) { const int N = 1 << 14; std::vector<std::complex<double>> w((size_t) N); double e = 0;
+            auto fft = [&](std::vector<std::complex<double>>& v) { const size_t n = v.size(); for (size_t i2 = 1, j = 0; i2 < n; ++i2) { size_t bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i2 < j) std::swap(v[i2], v[j]); }
+                for (size_t len = 2; len <= n; len <<= 1) { const double ang = -2 * M_PI / (double) len; std::complex<double> wl(std::cos(ang), std::sin(ang));
+                    for (size_t i2 = 0; i2 < n; i2 += len) { std::complex<double> ww(1); for (size_t j = 0; j < len / 2; ++j) { auto u = v[i2 + j], t = v[i2 + j + len / 2] * ww; v[i2 + j] = u + t; v[i2 + j + len / 2] = u - t; ww *= wl; } } } };
+            for (size_t s0 = 0; s0 + N <= x.size(); s0 += N / 2) { for (int k = 0; k < N; ++k) w[(size_t) k] = x[s0 + k] * (0.5 - 0.5 * std::cos(2 * M_PI * k / N)); fft(w);
+                for (int b = (int) (lo * N / sr); b < (int) (hi * N / sr); ++b) e += std::norm(w[(size_t) b]); } return 10 * std::log10(e + 1e-20); };
+        int fails = 0;
+        for (int pass = 0; pass < 2; ++pass) { std::set<int> cats; printf(pass ? "\n-- after RES 60%% / DRIVE 12 dB / LFO 40%% were left on the previous preset --\n" : "-- fresh --\n");
+            printf("%-16s %-24s %6s %6s %6s %6s %6s\n", "category", "preset", "level", "<300", "1-4k", "4-8k", "8k+");
+            for (int i = 0; i < shamanfx::numPresets(); ++i) { const int c = shamanfx::presets()[(size_t) i].category; if (cats.count(c)) continue; cats.insert(c);
+                if (pass) { set("drive", 12); set("res", 0.6f); set("lfodepth", 0.4f); }
+                p.selectPreset(i); for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; }
+                runFor(0.3, nullptr);
+                auto m = p.mainCopy(); std::vector<float> rec; p.preview(); runFor(4.0, &rec); p.stopAll(); runFor(0.5, nullptr);
+                // compare before the loop crossfade into take B (a second render with another seed) begins
+                const size_t n = std::min({ rec.size(), m->size(), (size_t) (0.68 * (double) m->size()) }); std::vector<double> a, b; double ea = 0, eb = 0;
+                for (size_t k = 0; k < n; ++k) { a.push_back(0.5 * (m->L[k] + m->R[k])); b.push_back(rec[k]); if (k > (size_t) (0.05 * sr)) { ea += a.back() * a.back(); eb += b.back() * b.back(); } }
+                const double d[5] = { 10 * std::log10((eb + 1e-20) / (ea + 1e-20)), fftBand(b, 20, 300) - fftBand(a, 20, 300), fftBand(b, 1000, 4000) - fftBand(a, 1000, 4000),
+                                      fftBand(b, 4000, 8000) - fftBand(a, 4000, 8000), fftBand(b, 8000, 20000) - fftBand(a, 8000, 20000) };
+                // a band that is 45 dB or more under the whole sound in both is not judged (near-silent: tiny absolute changes give big ratios)
+                const double tot = fftBand(a, 20, 20000); const double lo[4] = { 20, 1000, 4000, 8000 }, hi[4] = { 300, 4000, 8000, 20000 }; bool quiet[5] = { false };
+                for (int q = 0; q < 4; ++q) quiet[q + 1] = fftBand(a, lo[q], hi[q]) < tot - 45 && fftBand(b, lo[q], hi[q]) < tot - 45;
+                bool ok = true; for (int q = 0; q < 5; ++q) if (!quiet[q] && std::fabs(d[q]) > 1.5) ok = false; if (!ok) ++fails;
+                if (quiet[3] || quiet[4]) printf("      (%s: 4-8k %.0f dB, 8k+ %.0f dB under the whole sound in the render)\n", shamanfx::presets()[(size_t) i].name.c_str(), fftBand(a, 4000, 8000) - tot, fftBand(a, 8000, 20000) - tot);
+                printf("%s %-16s %-24.24s %+6.1f %+6.1f %+6.1f %+6.1f %+6.1f\n", ok ? "ok:  " : "FAIL:", shamanfx::categoryName(c), shamanfx::presets()[(size_t) i].name.c_str(), d[0], d[1], d[2], d[3], d[4]); } }
+        printf(fails ? "%d PRESET(S) DO NOT SOUND LIKE THEIR RENDER\n" : "PLAY = THE RENDERED SOUND (= DRAG WAV) IN EVERY BAND, ALSO AFTER LEFT-OVER KNOBS\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "levels") {         // 2.10.1: after choosing a preset, PLAY must sound as loud as the rendered sound (every category)
         std::set<int> cats; int fails = 0;
         for (int i = 0; i < shamanfx::numPresets(); i += 1) { const int c = shamanfx::presets()[(size_t) i].category; if (cats.count(c)) continue; cats.insert(c);
             p.selectPreset(i); for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; }
-            if (auto* tq = p.apvts.getParameter("tone")) tq->setValueNotifyingHost(1.0f);   // TONE is a live tone control by design: compare with it open
             runFor(0.2, nullptr);
             auto m = p.mainCopy(); std::vector<float> rec; p.preview(); runFor(1.5, &rec); p.stopAll(); runFor(0.4, nullptr);
             double em = 0, er = 0; const size_t n = std::min(rec.size(), m->size()); for (size_t k = (size_t) (0.6 * sr); k < n; ++k) { const double v = 0.5 * (m->L[k] + m->R[k]); em += v * v; er += rec[k] * rec[k]; }

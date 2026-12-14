@@ -5,6 +5,7 @@
 #include "Shape.h"
 #include "../core/VoiceChain.h"
 #include "../core/FxRack.h"
+#include "../core/Tone.h"
 #include <array>
 #include <set>
 #include <memory>
@@ -46,6 +47,7 @@ public:
 
     // ---- used by the GUI (message thread)
     int currentPreset() const;
+    double bakedTone() const { return shamanfx::presets()[(size_t) juce::jlimit(0, shamanfx::numPresets() - 1, currentPreset())].sp.tone; }   // 2.12: the TONE the sound is rendered with
     void selectPreset(int index);                     // loads the preset's sound settings into the knobs
     shamanfx::SoundParams currentSound() const;       // what the knobs say right now
     std::shared_ptr<const shamanfx::Stereo> mainCopy() { std::lock_guard<std::mutex> l(bufLock); return mainBuf; }   // GUI waveform
@@ -58,6 +60,7 @@ public:
     void releasePad(int p) { padReleaseMask |= (1 << p); }
     std::atomic<int> padReleaseMask { 0 };
     std::atomic<int> padPreviewMask { 0 };
+    std::atomic<float> riseView { -1 }; std::atomic<int> riseClick { 0 };   // 2.12 RISE: progress for the GUI (-1 idle, -0.5 waiting for the bar), GO / STOP clicks
     std::atomic<float> lfoView { 0 }, cutoffView { -1 }, playPosView { -1 };   // playPosView: where the newest playing note is in its sound (0..1), -1 = silent                 // for the GUI's LFO lamp
     juce::File renderToWavFile();                     // for drag & drop into Ableton
     std::array<int, numPads> pads;                    // preset index on each pad
@@ -113,7 +116,8 @@ private:
     std::atomic<double> hostBpm { 145.0 }, sampleRateA { 44100.0 };
     std::atomic<bool> previewRequest { false }, stopRequest { false }; std::atomic<int> previewWant { 0 }, mainVersion { 0 };
     std::array<int, numPads> padVersion {}; std::array<bool, numPads> padHeldByMouse {}; bool wasPlaying = false;
-    float toneS = 1.0f, toneG = 1.0f, zl[2] = { 0, 0 }, zr[2] = { 0, 0 };
+    shamanfx::LiveTone liveTone;   // 2.12
+    bool riseParamPrev = false, riseByParam = false;
     int appliedPreset = -1; bool loadingState = false;
     float volGain = 1.0f;
     shamanfx::Shape shape; bool shapeReady = false;

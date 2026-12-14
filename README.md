@@ -38,3 +38,9 @@ Families: Wolf Howl Shaman, Wolf Pack, Raven Calls, Loon Spirit, Loon Lake, Monk
 Insect Grains, Jungle Laugh Stutter (Jungle); Buried Secrets, Okiku Well, Paranormal, Creepy Depths, Door Knocks, Raven Night (HORROR);
 Rotor Sync, Moto Doppler, Heli Rise (MACHINES); Dark Impact Field, Wood Crack Hit, Metal Sheath Hit (Impacts); Swoosh Rise,
 Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Perc); Field Ambience (Atmos). 1558 presets total.
+
+## 2.12
+- Live = WAV: sounds render with the preset's own TONE; the TONE knob acts relative to it (it used to low-pass the bright render at ~3.5 kHz). PLAY measured equal to the render in every band, all 22 categories.
+- Fix: RES / DRIVE / LFO reset on preset change again (2.11 regression).
+- FX rack: RISE (accelerating, rising glitch riser that ends on the bar line, 2-16 bars), 4x-oversampled DRIVE, PHASER CENTER, DELAY DUCK, REVERB PRE-DELAY / LOW CUT / diffusion / modulated FDN, click-free switching with spill-over tails.
+- MOTION LFO: destinations (cutoff / volume / pan), straight / dotted / triplet, SYNC / NOTE trigger, SMOOTH, RISE, swing kept inside the audible range.

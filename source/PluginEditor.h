@@ -73,18 +73,21 @@ private:
     juce::ComboBox keyBox, octBox, scaleBox, lengthBox, ftypeBox, lfoRateBox, lfoShapeBox, keyModeBox;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> keyAtt, octAtt, scaleAtt, lengthAtt, ftypeAtt, lfoRateAtt, lfoShapeAtt, keyModeAtt;
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt, revAtt, keysAtt, loopAtt;
+    juce::ComboBox lfoDestBox, lfoFeelBox, lfoTrigBox; std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> lfoAtts;
     Knob psych, tone, space, volume, cutoff, res, drive, lfoDepth, envAmt, envDecay, width, glide, kAtk, kDec, kSus, kRel, fAtk, fSus, fRel, fKey, fVel, velAmp, bendK;
     DragButton drag, dragMidi;
+    Knob lfoSmoothK, lfoRiseK;                              // 2.12 MOTION
     std::array<juce::TextButton, 6> ftBtn;                 // v3.0 filter type as a row of buttons (C layout)
     const void* waveFor = nullptr; std::vector<float> waveMin, waveMax;   // the rendered sound's waveform (SOURCE display)
     juce::String shapedKey; double shapedAt = 0; std::vector<float> shapedMin, shapedMax;   // 2.10.1: the same waveform after FILTER / DRIVE / ENVELOPE / TONE
     void updateShapedWave();
     void drawBackground(juce::Graphics&);
-    // 2.11 live FX rack: 6 rows (DRIVE PHASER DELAY REVERB DUCK OUTPUT), the selected one's controls below
+    // live FX rack: 7 rows (2.12: RISE DRIVE PHASER DELAY REVERB DUCK OUTPUT), the selected one's controls below
     struct FxModule { juce::String name, onId; std::vector<juce::Component*> controls; };
-    std::vector<FxModule> fxMods; int fxSel = 2;
-    std::array<juce::TextButton, 6> fxRow, fxPower; juce::TextButton fxFreeze { "FREEZE" };
-    std::vector<std::unique_ptr<Knob>> fxKnobs; juce::ComboBox fxDrvType, fxPhaRate, fxDlyTime;
+    std::vector<FxModule> fxMods; int fxSel = 3;
+    static constexpr int numFx = 7;
+    std::array<juce::TextButton, numFx> fxRow, fxPower; juce::TextButton fxFreeze { "FREEZE" }, riseGo { "RISE" };
+    std::vector<std::unique_ptr<Knob>> fxKnobs; juce::ComboBox fxDrvType, fxPhaRate, fxDlyTime, fxRiseLen;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> fxBtnAtt;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> fxBoxAtt;
     void selectFx(int m); juce::String fxSummary(int m) const;

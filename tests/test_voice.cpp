@@ -1,5 +1,7 @@
 // v2.9 per-voice synth chain tests (run in CI). What "the filter bites, the envelope breathes" means, in numbers.
 #include "../core/VoiceChain.h"
+#include "../core/Tone.h"
+#include "../core/Shape.h"
 #include <cstdio>
 #include <vector>
 #include <random>
@@ -48,5 +50,46 @@ int main() {
     { VoiceChainParams p; p.type = 5; p.cutoff = 1000; p.res = 1; p.drive = 24; VoiceChain v; v.prepare(SR); v.noteOn(60, 1, p); bool ok = true; double pk = 0;
       for (int i = 0; i < 96000; ++i) { float x = (float) (0.9 * ((i / 100) % 2 ? 1 : -1)), l = x, r = x; v.process(l, r, p, 0); if (!std::isfinite(l)) ok = false; pk = std::max(pk, (double) std::fabs(l)); }
       CHECK(ok && pk < 3.1, "LADDER at full resonance + full drive on a loud square stays finite and bounded (peak %.2f)", pk); }
+
+    // ---------------- 2.12 live TONE (relative to the rendered tone) and MOTION LFO
+    {   LiveTone t; t.prepare(SR); std::mt19937 g(9); std::uniform_real_distribution<float> u(-0.5f, 0.5f); bool same = true;
+        for (int i = 0; i < 48000; ++i) { float a = u(g), b = u(g), l = a, r = b; t.process(l, r, 0.6, 0.6); if (l != a || r != b) same = false; }
+        CHECK(same, "TONE at the preset's own value = the rendered sound untouched (bit-exact) - live = the WAV"); }
+    {   auto band = [&](double tone, double f) { LiveTone t; t.prepare(SR); double e = 0, ei = 0;
+            for (int i = 0; i < 48000; ++i) { float x = (float) (0.1 * std::sin(2 * M_PI * f * i / SR)), l = x, r = x; t.process(l, r, tone, 0.6); if (i > 24000) { e += l * l; ei += x * x; } }
+            return 10 * std::log10(e / ei); };
+        const double d10 = band(0.3, 10000), d100 = band(0.3, 100), b10 = band(1.0, 10000), b100 = band(1.0, 100), z = band(0.0, 1000);
+        CHECK(d10 < -12 && std::fabs(d100) < 0.5, "TONE turned down (0.3): 10 kHz %.1f dB, 100 Hz %.1f dB", d10, d100);
+        CHECK(b10 > 6 && std::fabs(b100) < 0.5, "TONE turned up (1.0): 10 kHz %+.1f dB, 100 Hz %+.1f dB", b10, b100);
+        CHECK(z < -10, "TONE at 0: 1 kHz %.1f dB (closed to ~300 Hz)", z); }
+    {   ShapeParams sp; sp.lfoDepth = 1; const double top = Shape::lfoCutoffOct(sp, 16000, 1), bot = Shape::lfoCutoffOct(sp, 16000, -1);
+        const double fTop = 16000 * std::pow(2.0, top), fBot = 16000 * std::pow(2.0, bot);
+        CHECK(fTop <= 20001 && fTop > 15000 && fBot < 400, "LFO on an open filter (16 kHz) swings %.0f Hz .. %.0f Hz - the whole cycle is heard (was half above the top)", fBot, fTop);
+        ShapeParams hp; hp.lfoDepth = 1; const double hTop = 40 * std::pow(2.0, Shape::lfoCutoffOct(hp, 40, 1)), hBot = 40 * std::pow(2.0, Shape::lfoCutoffOct(hp, 40, -1));
+        CHECK(hBot >= 19.9 && hTop > 2000, "LFO on a high-pass at 40 Hz swings %.0f .. %.0f Hz", hBot, hTop);
+        ShapeParams sm; sm.lfoDepth = 0.25; CHECK(std::fabs(Shape::lfoCutoffOct(sm, 2000, 1)) < 0.6, "LFO depth 25%% = %.2f octaves (fine control low down)", Shape::lfoCutoffOct(sm, 2000, 1));
+        ShapeParams vol; vol.lfoDest = 1; vol.lfoDepth = 1; CHECK(Shape::lfoCutoffOct(vol, 2000, 1) == 0, "LFO on VOLUME leaves the cutoff alone"); }
+    {   // VOLUME / PAN / SMOOTH / NOTE trigger / RISE
+        auto lfoRun = [&](ShapeParams sp, int n, std::vector<float>* L, std::vector<float>* R, int noteAt = -1, double beat0 = 0) { Shape s; s.prepare(SR); s.set(sp); s.reset();
+            for (int i = 0; i < n; ++i) { if (i == noteAt) s.noteOn(); float l = 0.5f, r = 0.5f; s.process(l, r, beat0 + i / SR * 2.0, 120); if (L) L->push_back(l); if (R) R->push_back(r); } };
+        ShapeParams v; v.voiceMode = true; v.lfoDest = 1; v.lfoDepth = 1; v.lfoRate = 2; std::vector<float> L, R; lfoRun(v, 48000, &L, &R);
+        float mn = 1, mx = 0; for (float x : L) { mn = std::min(mn, x); mx = std::max(mx, x); }
+        CHECK(mn < 0.01 && mx <= 0.5001f, "LFO VOLUME at full depth: %.3f .. %.3f (dips to silence, never louder)", mn, mx);
+        ShapeParams pn; pn.voiceMode = true; pn.lfoDest = 2; pn.lfoDepth = 1; pn.lfoRate = 2; L.clear(); R.clear(); lfoRun(pn, 48000, &L, &R);
+        double maxL = 0, minL = 1; for (float x : L) { maxL = std::max(maxL, (double) x); minL = std::min(minL, (double) x); }
+        CHECK(maxL > 0.69 && minL < 0.01, "LFO PAN sweeps left-right (left %.2f .. %.2f)", minL, maxL);
+        ShapeParams sq; sq.voiceMode = true; sq.lfoDest = 1; sq.lfoDepth = 1; sq.lfoShape = LfoSquare; sq.lfoRate = 2; auto jump = [&](double smooth) { sq.lfoSmooth = smooth; std::vector<float> a; lfoRun(sq, 48000, &a, nullptr);
+            double j = 0; for (size_t i = 1; i < a.size(); ++i) j = std::max(j, (double) std::fabs(a[i] - a[i - 1])); return j; };
+        const double hard = jump(0), soft = jump(0.5);
+        CHECK(hard > 0.4 && soft < 0.01, "LFO SMOOTH on a square: biggest step %.3f -> %.4f (no clicks)", hard, soft);
+        ShapeParams nt; nt.voiceMode = true; nt.lfoTrig = 1; nt.lfoDepth = 1; nt.lfoRate = 4; nt.lfoShape = LfoSawUp; Shape s; s.prepare(SR); s.set(nt); s.reset(); double atNote = 9, later = 0;
+        for (int i = 0; i < 60000; ++i) { if (i == 30011) s.noteOn(); float l = 0, r = 0; s.process(l, r, 0.37 + i / SR * 2.0, 120); if (i == 30011) atNote = s.lfoValue(); if (i == 30011 + 24000) later = s.lfoValue(); }
+        CHECK(atNote < -0.99 && later > atNote + 0.4, "LFO NOTE trigger (1 bar saw): restarts at the note (%.2f), a beat later %.2f", atNote, later);
+        ShapeParams rs; rs.voiceMode = true; rs.lfoDepth = 1; rs.lfoRise = 0.25; rs.lfoShape = LfoSquare; Shape s2; s2.prepare(SR); s2.set(rs); s2.reset(); double early = 0, late = 0;
+        for (int i = 0; i < 110000; ++i) { if (i == 10) s2.noteOn(); float l = 0, r = 0; s2.process(l, r, i / SR * 2.0, 120); if (i == 4800) early = std::fabs(s2.lfoValue()); if (i == 105000) late = std::fabs(s2.lfoValue()); }
+        CHECK(early < 0.15 && late > 0.99, "LFO RISE (4 beats = 2 s): %.2f after 0.1 s, %.2f after 2.2 s", early, late);
+        ShapeParams tr; tr.voiceMode = true; tr.lfoDepth = 1; tr.lfoRate = 2; tr.lfoFeel = 2; tr.lfoShape = LfoSawUp; Shape s3; s3.prepare(SR); s3.set(tr); s3.reset(); int wraps = 0; double prev = -1;
+        for (int i = 0; i < 96000; ++i) { float l = 0, r = 0; s3.process(l, r, i / SR * 2.0, 120); if (s3.lfoValue() < prev - 1) ++wraps; prev = s3.lfoValue(); }
+        CHECK(wraps == 5, "LFO 1/4 TRIPLET: a new cycle every 2/3 beat (%d restarts in 4 beats, want 5)", wraps); }
     printf(fails ? "\n%d VOICE TEST(S) FAILED\n" : "\nALL VOICE TESTS PASSED\n", fails); return fails ? 1 : 0;
 }
