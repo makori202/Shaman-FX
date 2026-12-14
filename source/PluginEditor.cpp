@@ -267,7 +267,7 @@ void Panel::randomPreset() {                    // surprise me: a random sound f
 // ------------------------------------------------------------------ panel
 Panel::Panel(ShamanFXProcessor& p)
     : proc(p), psych(p.apvts, "psych", "PSYCH", 50), tone(p.apvts, "tone", "TONE", 50), space(p.apvts, "space", "SPACE", 50),
-      volume(p.apvts, "volume", "VOLUME", 50),
+      volume(p.apvts, "volume", "VOLUME", 34),
       cutoff(p.apvts, "cutoff", "CUTOFF", 54), res(p.apvts, "res", "RESONANCE", 46), drive(p.apvts, "drive", "DRIVE", 46),
       lfoDepth(p.apvts, "lfodepth", "LFO DEPTH", 46), envAmt(p.apvts, "envamt", "AMOUNT", 40, true), envDecay(p.apvts, "envdecay", "DECAY", 40),
       width(p.apvts, "width", "WIDTH", 46), glide(p.apvts, "glide", "GLIDE", 40), kAtk(p.apvts, "katk", "ATTACK", 40), kDec(p.apvts, "kdec", "DECAY", 40),
@@ -367,7 +367,7 @@ Panel::Panel(ShamanFXProcessor& p)
                    { "DELAY", "fxdly_on", { &fxDlyTime, knob("fxdly_fb", "FEEDBACK"), knob("fxdly_tone", "TONE"), knob("fxdly_duck", "DUCK"), knob("fxdly_mix", "MIX") } },
                    { "REVERB", "fxrev_on", { &fxFreeze, knob("fxrev_size", "SIZE"), knob("fxrev_pre", "PRE-DELAY"), knob("fxrev_lowcut", "LOW CUT"), knob("fxrev_damp", "DAMP"), knob("fxrev_mix", "MIX") } },
                    { "DUCK", "fxduck_on", { knob("fxduck_depth", "DEPTH"), knob("fxduck_rel", "RELEASE") } },
-                   { "OUTPUT", "", { &volume, &width } } };
+                   { "OUTPUT", "", { &width } } };   // 2.12.1: VOLUME lives in the header now (always in reach)
         for (int m = 0; m < numFx; ++m) { auto& r = fxRow[(size_t) m]; r.setButtonText(fxMods[(size_t) m].name); r.getProperties().set("row", true); addAndMakeVisible(r);
             r.onClick = [this, m] { selectFx(m); };
             auto& pw = fxPower[(size_t) m]; if (fxMods[(size_t) m].onId.isEmpty()) continue;
@@ -408,10 +408,11 @@ String Panel::fxSummary(int m) const {
         case 3: return String(shamanfx::syncName((int) v("fxdly_time"))) + " fb " + pc(v("fxdly_fb"));
         case 4: return (v("fxrev_freeze") > 0.5f ? String("FROZEN ") : String()) + "size " + pc(v("fxrev_size"));
         case 5: return String(roundToInt(-24 * v("fxduck_depth"))) + " dB";
-        default: return String(v("volume"), 1) + " dB  W " + pc(v("width"));
+        default: return "width " + pc(v("width"));
     }
 }
 void Panel::resized() {
+    volume.setBounds(708, 2, 76, 70); volume.setVisible(true);   // 2.12.1: master VOLUME in the header, next to the preset
     prev.setBounds(790, 11, 32, 42); next.setBounds(1136, 11, 32, 42);
     // BROWSER
     search.setBounds(24, 106, 276, 30);

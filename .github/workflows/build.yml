@@ -9,6 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: No code hidden inside comments
+        run: python3 tools/comment_guard.py
       - name: SHAPE tests (filter, LFO, envelope, drive, width)
         run: |
           g++ -O2 -std=c++17 tests/test_shape.cpp -o test_shape

@@ -69,6 +69,60 @@ int main(int argc, char** argv) {
         const double dd = 10 * std::log10((ed + 1e-20) / (e0 + 1e-20));
         printf("%s DRAG WAV contains the FX: the file with DELAY + REVERB differs from the dry file by %.1f dB (want > -15)\n", dd > -15 ? "ok:  " : "FAIL:", dd);
         set("fxrev_on", 0); set("fxdly_on", 0); set("fxrev_lowcut", 200.0f); return 0; }
+    if (argc > 1 && String(argv[1]) == "dragfix") {   // 2.12.1: DRAG MIDI / DRAG WAV in an arrangement
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        auto waitR = [&] { for (int t = 0; t < 600; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; }
+                           runFor(0.5, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(800)); runFor(0.2, nullptr); };
+        int riser = 0; for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].category == shamanfx::CatRisers) { riser = i; break; }
+        p.selectPreset(riser); set("length", 4); waitR();   // 16 bars
+        const double bpmS = p.bpm(), bar = 240.0 / bpmS;
+        {   auto f = p.exportMidi(); MidiFile mf; FileInputStream in(f); mf.readFrom(in); double on = -1, offT = -1; auto* tr = mf.getTrack(0);
+            for (auto* e : *tr) { if (e->message.isNoteOn()) on = e->message.getTimeStamp(); if (e->message.isNoteOff()) offT = e->message.getTimeStamp(); }
+            check(on == 0 && std::abs(offT - 16 * 4 * 960) < 1, "DRAG MIDI of a 16-bar riser: one note of " + String((offT - on) / 960 / 4, 3) + " bars (want 16)"); }
+        // a fake Ableton transport
+        struct Head : AudioPlayHead { double ppq = 0, bpm = 145; bool playing = false;
+            Optional<PositionInfo> getPosition() const override { PositionInfo pi; pi.setIsPlaying(playing); pi.setPpqPosition(ppq); pi.setBpm(bpm); return pi; } } head;
+        head.bpm = bpmS; p.setPlayHead(&head);
+        auto roll = [&](double sec, std::vector<float>* rec) { int n = (int) (sec * sr / bs); for (int i = 0; i < n; ++i) { buf.clear(); p.processBlock(buf, midi); midi.clear();
+            if (rec) for (int k = 0; k < bs; ++k) rec->push_back(0.5f * (buf.getSample(0, k) + buf.getSample(1, k))); if (head.playing) head.ppq += bs * bpmS / 60.0 / sr; } };
+        const int root = p.rootMidi(); auto key = p.hitCopy(root);
+        auto corrAt = [&](const std::vector<float>& rec, double recFrom, double srcFrom, double len) { double xy = 0, xx = 0, yy = 0;
+            for (size_t k = 0; k < (size_t) (len * sr); ++k) { const size_t a = (size_t) (recFrom * sr) + k, b = (size_t) (srcFrom * sr) + k; if (a >= rec.size() || b >= key->size()) break;
+                const double x = rec[a], y = 0.5 * (key->L[b] + key->R[b]); xy += x * y; xx += x * x; yy += y * y; } return xy / std::sqrt(xx * yy + 1e-30); };
+        {   // playback starts at bar 9 of the riser: Ableton sends the note right then
+            head.ppq = 32; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(1.5, &rec);
+            const double cMid = corrAt(rec, 0.3, 8 * bar + 0.3, 1.0), cStart = corrAt(rec, 0.3, 0.3, 1.0);
+            check(key != nullptr && cMid > 0.9 && cMid > cStart + 0.2, "PLAY from bar 9 of a 16-bar riser: the sound starts at its bar 9 (match " + String(cMid, 2) + "), not its beginning (" + String(cStart, 2) + ")");
+            // the clip ends -> the riser ends with it (release), it does not play on
+            midi.addEvent(MidiMessage::noteOff(1, root), 0); std::vector<float> after; roll(2.0, &after); double e = 0, e0 = 0;
+            for (size_t k = 0; k < (size_t) (0.2 * sr); ++k) e0 += (double) rec[rec.size() - 1 - k] * rec[rec.size() - 1 - k];
+            for (size_t k = (size_t) (1.2 * sr); k < after.size(); ++k) e += (double) after[k] * after[k];
+            check(10 * std::log10((e / (after.size() - 1.2 * sr) + 1e-30) / (e0 / (0.2 * sr) + 1e-30)) < -60, "note-off: the riser stops (1.2 s later it is silent), it no longer plays on after the clip");
+            head.playing = false; roll(0.3, nullptr); }
+        {   // started on its own first bar: plays from the beginning as always
+            head.ppq = 48 * 4; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(1.0, &rec);
+            check(corrAt(rec, 0.3, 0.3, 0.6) > 0.9, "PLAY from bar 49 (= the riser's bar 1 on a 16-bar grid): starts at its beginning");
+            midi.addEvent(MidiMessage::noteOff(1, root), 0); roll(0.5, nullptr); head.playing = false; roll(0.3, nullptr); }
+        {   // held for the whole length: plays once, no second start
+            head.ppq = 0; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(16 * bar + 2.0, &rec);
+            double e = 0; for (size_t k = (size_t) ((16 * bar + 1.0) * sr); k < rec.size(); ++k) e += (double) rec[k] * rec[k];
+            check(e < 1e-6, "a note held past the end of the riser: it plays once and stays silent (no second start)");
+            midi.addEvent(MidiMessage::noteOff(1, root), 0); roll(0.3, nullptr); head.playing = false; roll(0.3, nullptr); }
+        p.setPlayHead(nullptr);
+        {   // DRAG WAV with DELAY: the echoes go on after the sound, whole bars
+            int arp = 0; for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].category == shamanfx::CatArps) { arp = i; break; }
+            p.selectPreset(arp); set("length", 2); waitR(); set("fxdly_on", 1); set("fxdly_fb", 0.6f); set("fxdly_mix", 0.5f); runFor(0.1, nullptr);
+            auto f = p.renderToWavFile(); WavAudioFormat wf; std::unique_ptr<AudioFormatReader> r(wf.createReaderFor(f.createInputStream().release(), true));
+            const double bars = r->lengthInSamples / r->sampleRate / (240.0 / p.bpm()); AudioBuffer<float> x(2, (int) r->lengthInSamples); r->read(&x, 0, (int) r->lengthInSamples, 0, true, true);
+            const int b4 = (int) (4 * 240.0 / p.bpm() * r->sampleRate); const float after4 = x.getMagnitude(0, b4, std::min(4000, x.getNumSamples() - b4));
+            const float lastBit = x.getMagnitude(0, x.getNumSamples() - 2000, 2000), peak = x.getMagnitude(0, 0, x.getNumSamples());
+            check(bars > 4.5 && std::abs(bars - std::round(bars)) < 0.01 && after4 > peak * 0.01f && lastBit < peak * 0.01f,
+                  "DRAG WAV 4 bars + DELAY: file is " + String(bars, 2) + " bars (whole bars), the echoes go on past bar 4 (" + String(Decibels::gainToDecibels(after4 / peak), 0) + " dB), end faded (" + String(Decibels::gainToDecibels(lastBit / peak + 1e-9f), 0) + " dB) - " + f.getFileName());
+            set("fxdly_on", 0); runFor(0.1, nullptr);
+            auto f2 = p.renderToWavFile(); std::unique_ptr<AudioFormatReader> r2(wf.createReaderFor(f2.createInputStream().release(), true));
+            check(std::abs(r2->lengthInSamples / r2->sampleRate / (240.0 / p.bpm()) - 4) < 0.01, "DRAG WAV without FX: exactly 4 bars as before"); }
+        printf(fails ? "%d DRAG CHECK(S) FAILED\n" : "ALL DRAG CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "rise") {    // 2.12 RISE in the plugin: the GO button and the automatable "FX Rise Go"
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };

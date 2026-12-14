@@ -44,3 +44,11 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Fix: RES / DRIVE / LFO reset on preset change again (2.11 regression).
 - FX rack: RISE (accelerating, rising glitch riser that ends on the bar line, 2-16 bars), 4x-oversampled DRIVE, PHASER CENTER, DELAY DUCK, REVERB PRE-DELAY / LOW CUT / diffusion / modulated FDN, click-free switching with spill-over tails.
 - MOTION LFO: destinations (cutoff / volume / pan), straight / dotted / triplet, SYNC / NOTE trigger, SMOOTH, RISE, swing kept inside the audible range.
+
+## 2.12.1
+- DRAG WAV keeps DELAY / REVERB tails (extends by whole bars until -60 dB, max +8 bars).
+- DRAG MIDI: the single long note is exactly N bars (was 98 %).
+- Playback starting in the middle of a long note (Ableton note chase) starts at the matching point of the sound (assumes the note sits on its own length grid).
+- Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
+- VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
+
