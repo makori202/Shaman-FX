@@ -47,6 +47,7 @@ public:
     int currentPreset() const;
     void selectPreset(int index);                     // loads the preset's sound settings into the knobs
     shamanfx::SoundParams currentSound() const;       // what the knobs say right now
+    std::shared_ptr<const shamanfx::Stereo> mainCopy() { std::lock_guard<std::mutex> l(bufLock); return mainBuf; }   // GUI waveform
     bool mainReady() const { return mainVersion.load() >= renderVersion.load(); }   // tools
     void preview() { previewWant = std::max(previewWant.load(), renderVersion.load()); previewRequest = true; }   // v2.8: waits for the sound you just asked for (NEW SOUND / NEW NOTES used to play the old one first)
     void stopAll() { stopRequest = true; }

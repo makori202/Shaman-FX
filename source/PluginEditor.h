@@ -74,6 +74,9 @@ private:
     std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> subAtt, oneAtt, revAtt, keysAtt, loopAtt;
     Knob psych, tone, space, volume, cutoff, res, drive, lfoDepth, envAmt, envDecay, width, glide, kAtk, kDec, kSus, kRel, fAtk, fSus, fRel, fKey, fVel, velAmp, bendK;
     DragButton drag, dragMidi;
+    std::array<juce::TextButton, 6> ftBtn;                 // v3.0 filter type as a row of buttons (C layout)
+    const void* waveFor = nullptr; std::vector<float> waveMin, waveMax;   // the rendered sound's waveform (SOURCE display)
+    void drawBackground(juce::Graphics&);
     std::vector<std::unique_ptr<Pad>> pads;
     int tab = 0, family = 0, shownPreset = -1; bool syncing = false; juce::Random rng;
 };

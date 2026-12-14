@@ -4,10 +4,11 @@
 using namespace juce;
 
 namespace fxui {
-// v2.0 palette: calm studio-hardware dark, one warm accent (gold), one cool accent (violet) for modulation only.
-const Colour bg { 0xff0b0a10 }, panelC { 0xff13111b }, panelHi { 0xff1a1724 }, line { 0xff2a2638 }, lineHi { 0xff3a3550 },
-    text { 0xffdcd7e8 }, dim { 0xff8a8499 }, faint { 0xff5c576b }, gold { 0xffe8b64c }, goldLight { 0xfff6dc98 }, goldDeep { 0xffb9852a },
-    violet { 0xff9a7bff }, well { 0xff09080d };
+// v3.0 SHAMAN APE brand palette (design system "SHAMAN APE"): violet is the night, gold is the signal. Panels are slightly see-through so
+// the ape and the sacred geometry behind them show (layout "C2", chosen by Yaniv).
+const Colour bg { 0xff09050f }, panelC { 0x9e170b2b }, panelHi { 0xff231340 }, line { 0xff35205f }, lineHi { 0xff4a2d80 },
+    text { 0xfff5f0ff }, dim { 0xff9c8bc0 }, faint { 0xff6a5a8c }, gold { 0xffffc83d }, goldLight { 0xffffe58a }, goldDeep { 0xffd89a12 },
+    violet { 0xffb07cff }, well { 0xe609050f }, lav { 0xffd9c4ff }, teal { 0xff3fd1c4 };
 
 // Embedded fonts: never depend on fonts installed on the computer.
 struct Fonts { Typeface::Ptr display, sans, mono;
@@ -63,18 +64,18 @@ void LnF::drawRotarySlider(Graphics& g, int x, int y, int w, int h, float pos, f
         g.setColour(s.isMouseOverOrDragging() ? goldLight : gold); g.strokePath(v, PathStrokeType(3.0f, PathStrokeType::curved, PathStrokeType::rounded)); }
     // body
     const float br = r - 7;
-    g.setGradientFill(ColourGradient(Colour(0xff2a2636), cx, cy - br, Colour(0xff14121b), cx, cy + br, false));
+    g.setGradientFill(ColourGradient(Colour(0xff3a2266), cx, cy - br, Colour(0xff160a29), cx, cy + br, false));
     g.fillEllipse(cx - br, cy - br, 2 * br, 2 * br);
-    g.setColour(Colour(0xff3a3548)); g.drawEllipse(cx - br, cy - br, 2 * br, 2 * br, 1.0f);
+    g.setColour(Colour(0xff2c1850)); g.drawEllipse(cx - br, cy - br, 2 * br, 2 * br, 1.0f);
     Point<float> c(cx, cy);
-    g.setColour(text); g.drawLine(Line<float>(c.getPointOnCircumference(br * 0.35f, ang), c.getPointOnCircumference(br - 2, ang)), 2.2f);
+    g.setColour(goldLight); g.drawLine(Line<float>(c.getPointOnCircumference(br * 0.35f, ang), c.getPointOnCircumference(br - 2, ang)), 2.2f);
 }
 void LnF::drawButtonBackground(Graphics& g, Button& b, const Colour&, bool over, bool down) {
-    auto r = b.getLocalBounds().toFloat().reduced(0.5f); bool on = b.getToggleState();
+    auto r = b.getLocalBounds().toFloat().reduced(0.5f); bool on = b.getToggleState() || (bool) b.getProperties()["primary"];   // v3.0: PLAY is always the gold button
     if (on) g.setGradientFill(ColourGradient(goldLight, 0, r.getY(), gold, 0, r.getBottom(), false));
-    else g.setColour(down ? Colour(0xff26222f) : over ? Colour(0xff201d29) : panelHi);
-    g.fillRoundedRectangle(r, 3);
-    g.setColour(on ? goldDeep : over ? lineHi : line); g.drawRoundedRectangle(r, 3, 1);
+    else g.setColour(down ? Colour(0xff2e1a52) : over ? Colour(0xff2a1749) : panelHi);
+    g.fillRoundedRectangle(r, 7);
+    g.setColour(on ? goldDeep : over ? lineHi : line); g.drawRoundedRectangle(r, 7, 1);
 }
 Font LnF::getTextButtonFont(TextButton& b, int h) { float s = jmin(12.0f, h * 0.42f); return ascii(b.getButtonText()) ? caps(s) : monoFont(s + 3); }
 Font LnF::getComboBoxFont(ComboBox&) { return sansFont(12.5f); }
@@ -102,23 +103,21 @@ Knob::Knob(AudioProcessorValueTreeState& st, const String& id, const String& lab
 }
 void Knob::resized() { slider.setBounds((getWidth() - size) / 2, 16, size, size); }
 void Knob::paint(Graphics& g) {
-    g.setFont(caps(10.0f)); g.setColour(dim); g.drawText(label, 0, 0, getWidth(), 14, Justification::centred);
-    g.setFont(monoFont(11.5f)); g.setColour(slider.isMouseOverOrDragging() ? goldLight : text);
+    g.setFont(caps(10.0f)); g.setColour(lav); g.drawText(label, 0, 0, getWidth(), 14, Justification::centred);
+    g.setFont(monoFont(11.5f)); g.setColour(slider.isMouseOverOrDragging() ? goldLight : gold);
     g.drawText(param->getCurrentValueAsText(), 0, size + 18, getWidth(), 14, Justification::centred);
 }
 
 // ------------------------------------------------------------------ pads (MiniLab pads 1-8)
 void Pad::paint(Graphics& g) {
     auto r = getLocalBounds().toFloat().reduced(1.5f); int flash = proc.padFlash[(size_t) idx].load();
-    g.setColour(flash > 0 ? Colour(0xff2a2414) : panelHi); g.fillRoundedRectangle(r, 4);
-    g.setColour(flash > 0 ? gold : (assignMode && assignMode() ? violet : line)); g.drawRoundedRectangle(r, 4, flash > 0 ? 1.6f : 1.0f);
-    g.setColour(flash > 0 ? gold : lineHi); g.fillRoundedRectangle(r.getX() + 8, r.getY() + 8, 18, 3, 1.5f);
-    g.setFont(monoFont(11.0f)); g.setColour(flash > 0 ? gold : dim); g.drawText("PAD " + String(idx + 1), r.reduced(8, 14).toNearestInt(), Justification::topLeft);
+    g.setColour(flash > 0 ? panelHi.brighter(0.2f) : Colour(0xd010081f)); g.fillRoundedRectangle(r, 9);
+    g.setColour(flash > 0 ? gold : (assignMode && assignMode() ? violet : line)); g.drawRoundedRectangle(r, 9, flash > 0 ? 1.6f : 1.0f);
     const auto& pr = shamanfx::presets()[(size_t) proc.pads[(size_t) idx]];
-    g.setFont(caps(9.0f)); g.setColour(faint);
-    g.drawText(String(shamanfx::categoryName(pr.category)).toUpperCase(), r.reduced(8, 8).withTrimmedTop(32).withHeight(12).toNearestInt(), Justification::topLeft);
-    g.setFont(sansFont(12.0f)); g.setColour(text);
-    g.drawFittedText(String(pr.name), r.reduced(8, 8).withTrimmedTop(46).toNearestInt(), Justification::topLeft, 3, 0.9f);
+    g.setFont(caps(8.5f)); g.setColour(dim);
+    g.drawText("PAD " + String(idx + 1) + String(CharPointer_UTF8(" \xc2\xb7 ")) + String(shamanfx::categoryName(pr.category)).toUpperCase(), r.reduced(8, 5).withHeight(12).toNearestInt(), Justification::topLeft);
+    g.setFont(sansFont(11.5f)); g.setColour(flash > 0 ? gold : text);
+    g.drawFittedText(String(pr.name), r.reduced(8, 4).withTrimmedTop(15).toNearestInt(), Justification::topLeft, 2, 0.85f);
 }
 void Pad::mouseUp(const MouseEvent&) { if (!(assignMode && assignMode())) proc.releasePad(idx); }
 void Pad::mouseDown(const MouseEvent&) {
@@ -129,8 +128,9 @@ void Pad::mouseDown(const MouseEvent&) {
 // ------------------------------------------------------------------ drag to Ableton
 void DragButton::paint(Graphics& g) {
     auto r = getLocalBounds().toFloat().reduced(0.5f);
-    g.setColour(isMouseOver() ? Colour(0xff201d29) : panelHi); g.fillRoundedRectangle(r, 3); g.setColour(isMouseOver() ? gold : lineHi); g.drawRoundedRectangle(r, 3, 1);
-    bool off = false; g.setFont(caps(11.0f)); g.setColour(off ? faint : text);
+    g.setGradientFill(ColourGradient(isMouseOver() ? Colour(0xff3a2266) : panelHi, 0, r.getY(), Colour(0xff170b2b), 0, r.getBottom(), false)); g.fillRoundedRectangle(r, 8);
+    g.setColour(isMouseOver() ? gold : goldDeep.withAlpha(0.7f)); g.drawRoundedRectangle(r, 8, 1.2f);
+    bool off = false; g.setFont(caps(12.0f)); g.setColour(off ? faint : goldLight);
     g.drawFittedText(midi ? "DRAG MIDI" : "DRAG WAV", getLocalBounds().reduced(6, 2), Justification::centred, 1);
 }
 void DragButton::mouseDrag(const MouseEvent& e) {
@@ -147,7 +147,7 @@ static const std::vector<int>& catOrder() { static const std::vector<int> o = { 
     shamanfx::CatRain, shamanfx::CatOcean, shamanfx::CatTribal, shamanfx::CatIndia, shamanfx::CatSciFi, shamanfx::CatArps, shamanfx::CatAtmos, shamanfx::CatPerc,
     shamanfx::CatMachines, shamanfx::CatZaps, shamanfx::CatRisers, shamanfx::CatImpacts, shamanfx::CatDowns, kFav }; return o; }
 static void rowBg(Graphics& g, int w, int h, bool sel) {
-    if (sel) { g.setColour(panelHi.brighter(0.08f)); g.fillRect(0, 0, w, h); g.setColour(gold); g.fillRect(0, 3, 2, h - 6); } }
+    if (sel) { g.setColour(panelHi); g.fillRoundedRectangle(1.0f, 1.0f, w - 2.0f, h - 2.0f, 6.0f); g.setColour(gold); g.fillRect(1, 4, 3, h - 8); } }
 struct Panel::CategoryModel : public ListBoxModel {
     Panel& p; explicit CategoryModel(Panel& o) : p(o) {}
     int getNumRows() override { return (int) catOrder().size(); }
@@ -155,7 +155,7 @@ struct Panel::CategoryModel : public ListBoxModel {
         if (row >= getNumRows()) return; int c = catOrder()[(size_t) row]; sel = sel && !p.searching(); rowBg(g, w, h, sel);
         bool fav = c == kFav; g.setFont(fav ? monoFont(11.0f) : caps(10.0f)); g.setColour(sel ? goldLight : p.searching() ? faint : fav ? gold : text);
         if (fav) { drawHeart(g, Rectangle<float>(10, h * 0.5f - 4.5f, 10, 9), true, heartC); g.setFont(caps(10.0f)); g.setColour(sel ? goldLight : text); g.drawText("LIKED", 26, 0, w - 28, h, Justification::centredLeft); }
-        else g.drawText(String(shamanfx::categoryName(c)).toUpperCase(), 10, 0, w - 12, h, Justification::centredLeft);
+        else { g.setFont(sansFont(12.5f)); g.drawText(String(shamanfx::categoryName(c)), 10, 0, w - 12, h, Justification::centredLeft); }
     }
     void selectedRowsChanged(int row) override { if (!p.syncing && row >= 0 && row < getNumRows()) { p.search.clear(); p.setTab(catOrder()[(size_t) row]); } }
 };
@@ -215,7 +215,7 @@ void Panel::rebuildPresetList(bool keepSelection) {
     presetList.updateContent(); syncing = true;
     auto it = std::find(visiblePresets.begin(), visiblePresets.end(), proc.currentPreset());
     if (it != visiblePresets.end()) presetList.selectRow((int) (it - visiblePresets.begin()), true, true); else presetList.deselectAllRows();
-    syncing = false; presetList.repaint(); categoryList.repaint(); familyList.repaint(); repaint(16, 88, 540, 40); (void) keepSelection;
+    syncing = false; presetList.repaint(); categoryList.repaint(); familyList.repaint(); repaint(12, 76, 300, 80); (void) keepSelection;
 }
 void Panel::setTab(int t) {
     tab = t; syncing = true;
@@ -268,7 +268,7 @@ Panel::Panel(ShamanFXProcessor& p)
     emblem = ImageCache::getFromMemory(BinaryData::emblem_png, BinaryData::emblem_pngSize);
     famModel = std::make_unique<FamilyModel>(*this); preModel = std::make_unique<PresetModel>(*this);
     familyList.setModel(famModel.get()); presetList.setModel(preModel.get());
-    catModel = std::make_unique<CategoryModel>(*this); categoryList.setModel(catModel.get()); categoryList.setRowHeight(15);
+    catModel = std::make_unique<CategoryModel>(*this); categoryList.setModel(catModel.get()); categoryList.setRowHeight(22);
     familyList.setRowHeight(22); presetList.setRowHeight(22);
     for (auto* c : std::initializer_list<Component*> { &categoryList, &familyList, &presetList, &search, &random, &showHidden, &octBox, &keyBox, &scaleBox, &lengthBox,
                                                       &psych, &tone, &space, &volume, &cutoff, &res, &drive, &lfoDepth, &envAmt, &envDecay, &width,
@@ -284,6 +284,7 @@ Panel::Panel(ShamanFXProcessor& p)
     prev.onClick = [this] { step(-1); }; next.onClick = [this] { step(1); };
     random.onClick = [this] { randomPreset(); };
     play.onClick = [this] { proc.preview(); };
+    play.getProperties().set("primary", true); play.setColour(TextButton::textColourOffId, Colour(0xff1a0d02));
     stop.onClick = [this] { proc.stopAll(); };
     fav.onClick = [this] { proc.toggleLiked(proc.currentPreset()); rebuildPresetList(); repaint(); };
     nope.onClick = [this] { proc.toggleDisliked(proc.currentPreset()); rebuildPresetList(); repaint(); };
@@ -323,138 +324,177 @@ Panel::Panel(ShamanFXProcessor& p)
     for (int i = 0; i < ShamanFXProcessor::numPads; ++i) {
         pads.push_back(std::make_unique<Pad>(p, i)); pads.back()->assignMode = [this] { return assign.getToggleState(); }; addAndMakeVisible(*pads.back());
     }
+    for (int t = 0; t < 6; ++t) { auto& b = ftBtn[(size_t) t]; b.setButtonText(shamanfx::filterTypeName(t)); b.setClickingTogglesState(false); addAndMakeVisible(b);
+        b.onClick = [this, t] { if (auto* q = proc.apvts.getParameter("ftype")) q->setValueNotifyingHost(q->convertTo0to1((float) t)); for (int k = 0; k < 6; ++k) ftBtn[(size_t) k].setToggleState(k == t, dontSendNotification); repaint(); }; }
+    ftypeBox.setVisible(false);
+    // v3.0 labels in the C layout
     setTab(shamanfx::presets()[(size_t) p.currentPreset()].category);
     shownPreset = p.currentPreset();
     startTimerHz(30);
 }
 Panel::~Panel() { setLookAndFeel(nullptr); categoryList.setModel(nullptr); familyList.setModel(nullptr); presetList.setModel(nullptr); }
 
-// Layout grid (W 1180 x H 868; v2.8 KEYS row 740-856): header 0-76 | browser 16-556 x 88-504 | SOUND 568-1164 x 88-284 | SHAPE 568-1164 x 296-504 | pads + transport 16-1164 x 516-688
+// v3.0 layout "C2" (Serum-style sections side by side, the ape behind):
+// header 0-64 | BROWSER 12-312 x 76-782 | SOURCE / FILTER / ENVELOPES 322-864 | MOTION / VOICE / OUTPUT / EXPORT 874-1168 | pads + play 12-1168 x 792-856
 void Panel::resized() {
-    prev.setBounds(568, 18, 34, 44); next.setBounds(1130, 18, 34, 44);
-    // browser 16..556 x 88..544
-    search.setBounds(28, 120, 222, 26); random.setBounds(256, 120, 76, 26); showHidden.setBounds(338, 120, 96, 26); sendRatings.setBounds(440, 120, 104, 26);
-    categoryList.setBounds(28, 172, 150, 364); familyList.setBounds(186, 172, 160, 364); presetList.setBounds(354, 172, 190, 364);
-    // SOUND 568..1164 x 88..284
-    int kx = 580; for (auto* k : { &psych, &tone, &space, &volume }) { k->setBounds(kx, 116, 84, 100); kx += 88; }
-    keyBox.setBounds(944, 130, 64, 26); octBox.setBounds(1014, 130, 70, 26); lengthBox.setBounds(1090, 130, 64, 26);
-    scaleBox.setBounds(944, 186, 140, 26);
-    loopBtn.setBounds(866, 236, 72, 30); sub.setBounds(944, 236, 46, 30); newNotes.setBounds(994, 236, 78, 30); newSound.setBounds(1076, 236, 78, 30); oneshot.setBounds(1090, 186, 64, 26);
-    // SHAPE 568..1164 x 296..544: FILTER | MOTION | OUTPUT, graphs in the middle row
-    ftypeBox.setBounds(580, 338, 126, 26);
-    cutoff.setBounds(580, 436, 84, 106); res.setBounds(664, 442, 80, 100); drive.setBounds(744, 442, 80, 100);
-    lfoRateBox.setBounds(840, 338, 110, 26); lfoShapeBox.setBounds(956, 338, 110, 26);
-    lfoDepth.setBounds(840, 442, 76, 100); fKey.setBounds(918, 442, 76, 100); fVel.setBounds(996, 442, 76, 100);   // v2.9: keytrack + velocity > filter
-    width.setBounds(1086, 442, 72, 100); reverse.setBounds(1086, 338, 72, 26);
-    // pads + transport 16..1164 x 556..728
-    for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(28 + i * 104, 588, 98, 128);
-    play.setBounds(876, 588, 92, 30); stop.setBounds(972, 588, 56, 30); playKeys.setBounds(1032, 588, 124, 30);
-    drag.setBounds(876, 622, 138, 30); dragMidi.setBounds(1018, 622, 138, 30);
-    fav.setBounds(876, 658, 56, 28); nope.setBounds(936, 658, 70, 28); hide.setBounds(1010, 658, 52, 28); assign.setBounds(1066, 658, 90, 28);
-    // v2.8 KEYS 16..1164 x 740..856: MODE + GLIDE | ATTACK DECAY SUSTAIN RELEASE | envelope picture | guide
-    keyModeBox.setBounds(28, 790, 120, 26); glide.setBounds(160, 766, 76, 88);
-    int ax = 256; for (auto* k : { &kAtk, &kDec, &kSus, &kRel }) { k->setBounds(ax, 766, 74, 88); ax += 74; }                   // AMP
-    ax = 566; for (auto* k : { &envAmt, &fAtk, &envDecay, &fSus, &fRel }) { k->setBounds(ax, 766, 74, 88); ax += 74; }   // FILTER ENV (per note)
-    velAmp.setBounds(950, 766, 74, 88); bendK.setBounds(1024, 766, 74, 88);
+    prev.setBounds(790, 11, 32, 42); next.setBounds(1136, 11, 32, 42);
+    // BROWSER
+    search.setBounds(24, 106, 276, 30);
+    categoryList.setBounds(22, 160, 128, 552); familyList.setBounds(156, 160, 146, 238); presetList.setBounds(156, 420, 146, 292);
+    random.setBounds(24, 722, 64, 26); showHidden.setBounds(92, 722, 100, 26); hide.setBounds(196, 722, 50, 26); sendRatings.setBounds(250, 722, 52, 26);
+    sendRatings.setButtonText("SEND"); 
+    // SOURCE 322..864 x 76..316
+    int kx = 330; for (auto* k : { &psych, &tone, &space }) { k->setBounds(kx, 206, 76, 100); kx += 78; }
+    keyBox.setBounds(572, 216, 62, 24); octBox.setBounds(640, 216, 74, 24); lengthBox.setBounds(720, 216, 70, 24); oneshot.setBounds(796, 216, 58, 24);
+    scaleBox.setBounds(572, 252, 142, 24); sub.setBounds(720, 252, 44, 24);
+    newNotes.setBounds(572, 282, 138, 26); newSound.setBounds(716, 282, 138, 26);
+    // FILTER 322..864 x 326..540
+    for (int t = 0; t < 6; ++t) ftBtn[(size_t) t].setBounds(334 + t * 87, 354, t == 5 ? 83 : 82, 24);
+    int fx = 334; for (auto* k : { &cutoff, &res, &drive, &fKey, &fVel }) { k->setBounds(fx, 456, 100, 84); fx += 104; }
+    // ENVELOPES 322..864 x 550..782
+    { int x = 334; for (auto* k : { &kAtk, &kDec, &kSus, &kRel }) { k->setBounds(x, 664, 62, 84); x += 63; }
+      x = 598; for (auto* k : { &envAmt, &fAtk, &envDecay, &fSus, &fRel }) { k->setBounds(x, 664, 52, 84); x += 51; } }
+    // MOTION 874..1168 x 76..272
+    lfoRateBox.setBounds(886, 168, 132, 24); lfoShapeBox.setBounds(1024, 168, 132, 24); lfoDepth.setBounds(886, 196, 76, 76);
+    // VOICE 874..1168 x 282..482
+    playKeys.setBounds(886, 310, 132, 28); keyModeBox.setBounds(1024, 310, 132, 28);
+    { int x = 886; for (auto* k : { &glide, &bendK, &velAmp }) { k->setBounds(x, 348, 90, 84); x += 90; } }
+    // OUTPUT 874..1168 x 492..632
+    volume.setBounds(886, 518, 90, 104); width.setBounds(976, 518, 90, 104);
+    loopBtn.setBounds(1072, 526, 84, 28); reverse.setBounds(1072, 560, 84, 28);
+    // EXPORT 874..1168 x 642..782
+    drag.setBounds(886, 668, 132, 44); dragMidi.setBounds(1024, 668, 132, 44);
+    fav.setBounds(886, 720, 62, 28); nope.setBounds(952, 720, 72, 28); assign.setBounds(1028, 720, 128, 28);
+    // pads + play 12..1168 x 792..856
+    for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(20 + i * 112, 798, 108, 52);
+    play.setBounds(928, 802, 128, 44); stop.setBounds(1062, 802, 98, 44);
+}
+
+void Panel::drawBackground(Graphics& g) {
+    // the night: a violet glow from the centre, the ape behind everything, and a slow sacred-geometry mandala
+    g.setGradientFill(ColourGradient(Colour(0xff2a1150), W * 0.5f, H * 0.5f, bg, 0, 0, true)); g.fillAll();
+    g.setOpacity(0.30f); g.drawImage(emblem, Rectangle<float>(W * 0.5f - 330, H * 0.5f - 330, 660, 660), RectanglePlacement::centred);
+    g.setOpacity(1.0f);
+    const float cx = W * 0.5f, cy = H * 0.5f, R = 420, rot = 0.0f;   // still (an animated, audio-reactive version can come later, with a calm switch)
+    for (int k = 0; k < 6; ++k) { const float a = rot + k * MathConstants<float>::pi / 3;
+        Path e; e.addEllipse(-R * 0.22f, -R, R * 0.44f, R); e.applyTransform(AffineTransform::rotation(a).translated(cx, cy));
+        g.setColour(violet.withAlpha(0.16f)); g.strokePath(e, PathStrokeType(1.0f));
+        Path e2; e2.addEllipse(-R * 0.08f, -R * 0.98f, R * 0.16f, R * 0.4f); e2.applyTransform(AffineTransform::rotation(a + MathConstants<float>::pi / 6).translated(cx, cy));
+        g.setColour(gold.withAlpha(0.13f)); g.strokePath(e2, PathStrokeType(1.0f)); }
+    for (float rr : { R * 0.25f, R * 0.6f, R * 0.98f }) { g.setColour(violet.withAlpha(0.14f)); g.drawEllipse(cx - rr, cy - rr, 2 * rr, 2 * rr, 0.8f); }
+    for (int tri = 0; tri < 2; ++tri) { Path p; for (int k = 0; k < 3; ++k) { const float a = rot + tri * MathConstants<float>::pi / 3 + k * MathConstants<float>::twoPi / 3 - MathConstants<float>::halfPi;
+            Point<float> q(cx + R * 0.98f * std::cos(a), cy + R * 0.98f * std::sin(a)); if (k == 0) p.startNewSubPath(q); else p.lineTo(q); } p.closeSubPath();
+        g.setColour(gold.withAlpha(0.12f)); g.strokePath(p, PathStrokeType(0.8f)); }
 }
 
 void Panel::paint(Graphics& g) {
-    g.fillAll(bg);
+    drawBackground(g);
     // header
-    g.setColour(Colour(0xff0f0d15)); g.fillRect(0, 0, W, 76); g.setColour(line); g.fillRect(0, 76, W, 1);
-    g.drawImage(emblem, Rectangle<float>(20, 14, 48, 48), RectanglePlacement::centred);
-    goldText(g, "SHAMAN APE", displayFont(22.0f).withExtraKerningFactor(0.05f), 80, 40);
-    g.setFont(caps(10.5f)); g.setColour(dim);
-    g.drawText(String(CharPointer_UTF8("FX  \xc2\xb7  PSYCHEDELIC SOUND GENERATOR  \xc2\xb7  v")) + JucePlugin_VersionString, 80, 46, 420, 14, Justification::centredLeft);
-    // display
-    Rectangle<float> d(608, 14, 516, 52);
-    g.setColour(well); g.fillRoundedRectangle(d, 3); g.setColour(line); g.drawRoundedRectangle(d, 3, 1);
+    g.setColour(Colour(0xd910081f)); g.fillRect(0, 0, W, 64); g.setColour(line); g.fillRect(0, 64, W, 1);
+    g.drawImage(emblem, Rectangle<float>(14, 9, 46, 46), RectanglePlacement::centred);
+    g.setFont(displayFont(20.0f).withExtraKerningFactor(0.08f)); g.setColour(text); g.drawText("SHAMAN APE", 70, 12, 260, 24, Justification::centredLeft);
+    g.setFont(displayFont(12.0f).withExtraKerningFactor(0.18f)); g.setColour(gold); g.drawText("SHAMAN FX", 70, 36, 110, 16, Justification::centredLeft);
+    g.setFont(caps(9.5f)); g.setColour(dim); g.drawText(String("v") + JucePlugin_VersionString, 166, 37, 60, 16, Justification::centredLeft);
+    // preset display
+    Rectangle<float> d(826, 11, 306, 42);
+    g.setColour(well); g.fillRoundedRectangle(d, 8); g.setColour(line); g.drawRoundedRectangle(d, 8, 1);
     auto sp = proc.currentSound(); const auto& pr = shamanfx::presets()[(size_t) proc.currentPreset()];
-    g.setFont(caps(9.5f)); g.setColour(dim);
-    g.drawText(String(shamanfx::categoryName(pr.category)).toUpperCase() + String(CharPointer_UTF8("  \xe2\x80\xba  ")) + String(shamanfx::familyName(pr.sp.family)).toUpperCase(),
-               d.reduced(12, 6).withHeight(12).toNearestInt(), Justification::centredLeft);
-    g.setFont(sansFont(17.0f)); g.setColour(goldLight);
-    g.drawFittedText(String(pr.name) + (proc.favourites.count(proc.currentPreset()) ? String(CharPointer_UTF8("  \xe2\x98\x85")) : String()),
-                     d.reduced(12, 6).withTrimmedTop(13).withHeight(24).withTrimmedRight(170).toNearestInt(), Justification::centredLeft, 1);
-    g.setFont(monoFont(11.0f)); g.setColour(text);
-    String info = ShamanFXProcessor::keyName(sp.key) + " " + shamanfx::scaleName(sp.scale) + (sp.octave ? "  " + String(sp.octave > 0 ? "+" : "") + String(sp.octave) : String())
-                + "  " + String(roundToInt(sp.bpm)) + " BPM";
-    { int nn = (int) proc.apvts.getRawParameterValue("patternvar")->load(), ns = (int) proc.apvts.getRawParameterValue("soundvar")->load();
-      if (nn || ns) info = (nn ? "NOTES " + String(nn) + "  " : String()) + (ns ? "SOUND " + String(ns) + "  " : String()) + String(CharPointer_UTF8("\xc2\xb7  ")) + info; }
-    g.drawText(info, d.reduced(12, 6).withTrimmedTop(15).toNearestInt(), Justification::centredRight);
-    if (proc.rendering) { g.setColour(violet); g.fillEllipse(d.getRight() - 14, d.getY() + 8, 6, 6); }
+    g.setFont(caps(9.0f)); g.setColour(dim);
+    g.drawText(String(shamanfx::categoryName(pr.category)).toUpperCase() + String(CharPointer_UTF8(" \xe2\x80\xba ")) + String(shamanfx::familyName(pr.sp.family)).toUpperCase(),
+               d.reduced(12, 4).withHeight(12).toNearestInt(), Justification::centredLeft);
+    g.setFont(sansFont(15.0f)); g.setColour(gold);
+    g.drawFittedText(String(pr.name) + (proc.favourites.count(proc.currentPreset()) ? String(CharPointer_UTF8("  \xe2\x99\xa5")) : String()),
+                     d.reduced(12, 4).withTrimmedTop(13).withTrimmedRight(96).toNearestInt(), Justification::centredLeft, 1);
+    g.setFont(monoFont(10.5f)); g.setColour(lav);
+    g.drawText(ShamanFXProcessor::keyName(sp.key) + " " + String(roundToInt(sp.bpm)) + " BPM", d.reduced(12, 4).withTrimmedTop(13).toNearestInt(), Justification::centredRight);
+    if (proc.rendering) { g.setColour(violet); g.fillEllipse(d.getRight() - 12, d.getY() + 6, 6, 6); }
     // sections
     auto section = [&](Rectangle<float> r, const String& t, const String& right = {}) {
-        g.setColour(panelC); g.fillRoundedRectangle(r, 4); g.setColour(line); g.drawRoundedRectangle(r, 4, 1);
-        g.setFont(caps(10.5f)); g.setColour(text); g.drawText(t, r.toNearestInt().withHeight(26).withTrimmedLeft(12), Justification::centredLeft);
-        if (right.isNotEmpty()) { g.setFont(monoFont(10.5f)); g.setColour(dim); g.drawText(right, r.toNearestInt().withHeight(26).withTrimmedRight(12), Justification::centredRight); }
-        g.setColour(line); g.fillRect(r.getX() + 1, r.getY() + 26, r.getWidth() - 2, 1.0f);
+        g.setColour(panelC); g.fillRoundedRectangle(r, 12); g.setColour(line); g.drawRoundedRectangle(r, 12, 1);
+        g.setFont(caps(10.5f)); g.setColour(lav); g.drawText(t, r.toNearestInt().withHeight(28).withTrimmedLeft(12), Justification::centredLeft);
+        if (right.isNotEmpty()) { g.setFont(sansFont(10.0f)); g.setColour(dim); g.drawText(right, r.toNearestInt().withHeight(28).withTrimmedRight(12), Justification::centredRight); }
     };
-    String count = String((int) visiblePresets.size()) + (searching() ? " found" : " sounds") + String(CharPointer_UTF8("  \xc2\xb7  ")) + String(shamanfx::numPresets()) + " total";
-    section({ 16, 88, 540, 456 }, "BROWSER", count);
-    section({ 568, 88, 596, 196 }, "SOUND");
-    section({ 568, 296, 596, 248 }, "SHAPE", String(CharPointer_UTF8("live  \xc2\xb7  instant")));
-    section({ 16, 556, 1148, 172 }, String(CharPointer_UTF8("PADS  \xc2\xb7  MINILAB 1-8")), proc.apvts.getRawParameterValue("playkeys")->load() > 0.5f ? String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  keys = one note each, in tune")) : String(CharPointer_UTF8("notes 36-43 = pads  \xc2\xb7  other notes = current sound")));
-    section({ 16, 740, 1148, 116 }, String(CharPointer_UTF8("VOICE  \xc2\xb7  EVERY NOTE ITS OWN ENVELOPES + FILTER")),
-            proc.apvts.getRawParameterValue("playkeys")->load() > 0.5f ? String("PLAY BY KEYS on") : String("PLAY BY KEYS off - keys play the whole sound"));
-    {   g.setFont(caps(9.5f)); g.setColour(gold.withAlpha(0.85f)); g.drawText("MODE", 28, 774, 120, 14, Justification::centredLeft);
-        g.drawText("AMP ENVELOPE", 256, 760, 200, 12, Justification::centredLeft);
-        g.setColour(Colour(0xff3fd1c4)); g.drawText("FILTER ENVELOPE", 566, 760, 200, 12, Justification::centredLeft);
-        g.setColour(gold.withAlpha(0.85f)); g.drawText("PLAYING", 950, 760, 140, 12, Justification::centredLeft);
-        g.setColour(line); for (float x : { 246.0f, 556.0f, 940.0f, 1104.0f }) g.fillRect(x, 772.0f, 1.0f, 76.0f);
-        // live picture of both envelopes (amp gold, filter teal), drawn from the knob values
-        auto v = [this](const char* id) { return (double) proc.apvts.getRawParameterValue(id)->load(); };
-        Rectangle<float> gr(1110, 772, 48, 76); g.setColour(well); g.fillRoundedRectangle(gr, 3);
-        auto curve = [&](double a, double d, double su, double rl, Colour c) { const double hold = 0.6, total = a + d + hold + rl;
-            auto X = [&](double t) { return gr.getX() + 3 + (float) (t / total) * (gr.getWidth() - 6); }; auto Y = [&](double lv) { return gr.getBottom() - 4 - (float) lv * (gr.getHeight() - 8); };
-            Path pth; pth.startNewSubPath(X(0), Y(0)); pth.lineTo(X(a), Y(1));
-            for (int i = 1; i <= 16; ++i) { double t = d * i / 16.0; pth.lineTo(X(a + t), Y(su + (1 - su) * std::exp(-4.6 * t / d))); }
-            pth.lineTo(X(a + d + hold), Y(su)); for (int i = 1; i <= 16; ++i) { double t = rl * i / 16.0; pth.lineTo(X(a + d + hold + t), Y(su * std::exp(-6.9 * t / rl))); }
-            g.setColour(c); g.strokePath(pth, PathStrokeType(1.3f)); };
-        curve(v("katk"), v("kdec"), v("ksus"), v("krel"), gold); curve(v("fatk"), v("envdecay"), v("fsus"), v("frel"), Colour(0xff3fd1c4)); }
-    g.setFont(caps(9.5f)); g.setColour(dim);
-    g.drawText("CATEGORY", 38, 154, 140, 14, Justification::centredLeft); g.drawText("FAMILY", 196, 154, 150, 14, Justification::centredLeft);
-    g.drawText(searching() ? "RESULTS" : tab == kFav ? "LIKED" : "SOUND", 364, 154, 150, 14, Justification::centredLeft);
-    g.setColour(line); g.fillRect(182.0f, 172.0f, 1.0f, 364.0f); g.fillRect(350.0f, 172.0f, 1.0f, 364.0f);
-    g.setColour(dim);
-    g.drawText("KEY", 944, 114, 64, 14, Justification::centredLeft); g.drawText("OCTAVE", 1014, 114, 70, 14, Justification::centredLeft);
-    g.drawText("LENGTH", 1090, 114, 64, 14, Justification::centredLeft); g.drawText("SCALE", 944, 170, 140, 14, Justification::centredLeft);
-    // SHAPE group captions + dividers
-    g.setFont(caps(9.5f)); g.setColour(gold.withAlpha(0.85f));
-    g.drawText("FILTER", 580, 322, 120, 14, Justification::centredLeft); g.drawText("MOTION", 840, 322, 120, 14, Justification::centredLeft);
-    g.drawText("OUTPUT", 1086, 322, 72, 14, Justification::centredLeft);
-    g.setColour(line); g.fillRect(830.0f, 330.0f, 1.0f, 204.0f); g.fillRect(1078.0f, 330.0f, 1.0f, 204.0f);
-    // live filter response: the curve moves with CUTOFF / RESONANCE / LFO / ENV, the dot is the cutoff right now
-    {
-        Rectangle<float> gr(580, 372, 244, 58); g.setColour(well); g.fillRoundedRectangle(gr, 3); g.setColour(line); g.drawRoundedRectangle(gr, 3, 1);
-        g.setColour(line.withAlpha(0.6f)); for (double f : { 100.0, 1000.0, 10000.0 }) { float x = gr.getX() + (float) (std::log(f / 30) / std::log(20000.0 / 30)) * gr.getWidth(); g.fillRect(x, gr.getY() + 2, 1.0f, gr.getHeight() - 4); }
-        int type = (int) proc.apvts.getRawParameterValue("ftype")->load(); float rs = proc.apvts.getRawParameterValue("res")->load();
+    auto well2 = [&](Rectangle<float> r) { g.setColour(well); g.fillRoundedRectangle(r, 8); };
+    String count = String((int) visiblePresets.size()) + (searching() ? " found" : "") + String(CharPointer_UTF8(" \xc2\xb7 ")) + String(shamanfx::numPresets());
+    section({ 12, 76, 300, 706 }, "BROWSER", count);
+    g.setFont(caps(9.0f)); g.setColour(dim);
+    g.drawText("CATEGORY", 32, 142, 110, 14, Justification::centredLeft); g.drawText("FAMILY", 166, 142, 130, 14, Justification::centredLeft);
+    g.drawText(searching() ? "RESULTS" : tab == kFav ? "LIKED" : "SOUND", 166, 402, 130, 14, Justification::centredLeft);
+    g.setColour(line); g.fillRect(153.0f, 160.0f, 1.0f, 552.0f); g.fillRect(160.0f, 398.0f, 140.0f, 1.0f);
+
+    // SOURCE: the rendered sound, drawn as a waveform
+    const bool keysOn = proc.apvts.getRawParameterValue("playkeys")->load() > 0.5f;
+    { int nn = (int) proc.apvts.getRawParameterValue("patternvar")->load(), ns = (int) proc.apvts.getRawParameterValue("soundvar")->load();
+      section({ 322, 76, 542, 240 }, String(CharPointer_UTF8("SOURCE \xc2\xb7 THE SOUND")), (nn ? "NOTES " + String(nn) + "  " : String()) + (ns ? "SOUND " + String(ns) + "  " : String())
+              + shamanfx::scaleName(sp.scale) + String(CharPointer_UTF8(" \xc2\xb7 ")) + String(sp.lengthBars) + (sp.lengthBars == 1 ? " bar" : " bars")); }
+    {   Rectangle<float> wr(334, 104, 518, 92); well2(wr);
+        auto m = proc.mainCopy();
+        if (m && m->size() > 0) {
+            if (waveFor != m.get()) { waveFor = m.get(); const int cols = 258; waveMin.assign(cols, 0); waveMax.assign(cols, 0); const size_t n = m->size();
+                for (int c = 0; c < cols; ++c) { size_t a = n * c / cols, b = n * (c + 1) / cols; float lo = 0, hi = 0;
+                    for (size_t i = a; i < b; i += 4) { float v = 0.5f * (m->L[i] + m->R[i]); lo = jmin(lo, v); hi = jmax(hi, v); } waveMin[(size_t) c] = lo; waveMax[(size_t) c] = hi; } }
+            float pk = 1e-6f; for (size_t c = 0; c < waveMax.size(); ++c) pk = jmax(pk, waveMax[c], -waveMin[c]);
+            Path p; const float mid = wr.getCentreY(), hh = wr.getHeight() * 0.44f;
+            for (size_t c = 0; c < waveMax.size(); ++c) { float x = wr.getX() + 4 + (wr.getWidth() - 8) * c / (float) waveMax.size(); p.addRectangle(x, mid - waveMax[c] / pk * hh, 1.4f, jmax(1.0f, (waveMax[c] - waveMin[c]) / pk * hh)); }
+            g.setGradientFill(ColourGradient(violet, 0, wr.getY(), Colour(0xff8a3fe0), 0, wr.getBottom(), false)); g.fillPath(p); }
+        g.setFont(caps(9.0f)); g.setColour(dim); g.drawText(keysOn ? "PLAY BY KEYS ON" : "KEYS PLAY THE WHOLE SOUND", wr.reduced(8, 4).toNearestInt(), Justification::topRight); }
+    g.setFont(caps(9.0f)); g.setColour(dim);
+    g.drawText("KEY", 572, 202, 60, 12, Justification::centredLeft); g.drawText("OCTAVE", 640, 202, 74, 12, Justification::centredLeft);
+    g.drawText("LENGTH", 720, 202, 70, 12, Justification::centredLeft); g.drawText("SCALE", 572, 240, 140, 12, Justification::centredLeft);
+    g.setColour(dim.withAlpha(0.8f)); g.setFont(sansFont(9.5f)); g.drawText(String(CharPointer_UTF8("\xe2\x86\xbb re-render")), 330, 196, 230, 12, Justification::centredLeft);
+
+    // FILTER: type buttons, live response, knobs
+    section({ 322, 326, 542, 214 }, String(CharPointer_UTF8("FILTER \xc2\xb7 EVERY NOTE ITS OWN")));
+    {   const int type = (int) proc.apvts.getRawParameterValue("ftype")->load(); for (int t = 0; t < 6; ++t) if (ftBtn[(size_t) t].getToggleState() != (t == type)) ftBtn[(size_t) t].setToggleState(t == type, dontSendNotification);
+        Rectangle<float> gr(334, 384, 518, 70); well2(gr);
+        g.setColour(line.withAlpha(0.7f)); for (double f : { 100.0, 1000.0, 10000.0 }) { float x = gr.getX() + (float) (std::log(f / 30) / std::log(20000.0 / 30)) * gr.getWidth(); g.fillRect(x, gr.getY() + 4, 1.0f, gr.getHeight() - 8); }
+        float rs = proc.apvts.getRawParameterValue("res")->load();
         double knobFc = proc.apvts.getRawParameterValue("cutoff")->load(), liveFc = proc.cutoffView.load();
-        bool open = type <= 1 && knobFc >= 15900 && rs < 1e-4f && proc.apvts.getRawParameterValue("lfodepth")->load() < 1e-4f && std::abs(proc.apvts.getRawParameterValue("envamt")->load()) < 1e-4f;
-        if (type == 5 && knobFc >= 15900 && rs < 1e-4f) open = true;
-        double fc = open ? 20000.0 : (liveFc > 20 ? liveFc : knobFc);   // liveFc < 0 until audio runs
-        Path c; for (int i = 0; i <= 120; ++i) { double f = 30 * std::pow(20000.0 / 30, i / 120.0), m = open ? 1.0 : shamanfx::VoiceChain::magnitude(type, fc, rs, f);
-            double db = jlimit(-36.0, 30.0, 20 * std::log10(m + 1e-9)); float x = gr.getX() + gr.getWidth() * i / 120.0f, y = gr.getY() + gr.getHeight() * (float) (0.62 - db / 66.0 * 0.95);
-            y = jlimit(gr.getY() + 2, gr.getBottom() - 2, y); if (i == 0) c.startNewSubPath(x, y); else c.lineTo(x, y); }
+        bool open = (type <= 1 || type == 5) && knobFc >= 15900 && rs < 1e-4f && proc.apvts.getRawParameterValue("lfodepth")->load() < 1e-4f && std::abs(proc.apvts.getRawParameterValue("envamt")->load()) < 1e-4f;
+        double fc = open ? 20000.0 : (liveFc > 20 ? liveFc : knobFc);
+        Path c; for (int i = 0; i <= 160; ++i) { double f = 30 * std::pow(20000.0 / 30, i / 160.0), m = open ? 1.0 : shamanfx::VoiceChain::magnitude(type, fc, rs, f);
+            double db = jlimit(-36.0, 30.0, 20 * std::log10(m + 1e-9)); float x = gr.getX() + gr.getWidth() * i / 160.0f, y = gr.getY() + gr.getHeight() * (float) (0.62 - db / 66.0 * 0.95);
+            y = jlimit(gr.getY() + 3, gr.getBottom() - 3, y); if (i == 0) c.startNewSubPath(x, y); else c.lineTo(x, y); }
         Path fill = c; fill.lineTo(gr.getRight(), gr.getBottom()); fill.lineTo(gr.getX(), gr.getBottom()); fill.closeSubPath();
-        g.setGradientFill(ColourGradient(gold.withAlpha(0.28f), 0, gr.getY(), gold.withAlpha(0.02f), 0, gr.getBottom(), false)); g.fillPath(fill);
-        g.setColour(gold); g.strokePath(c, PathStrokeType(1.6f));
-        if (!open) { float x = gr.getX() + (float) (std::log(fc / 30) / std::log(20000.0 / 30)) * gr.getWidth(); g.setColour(goldLight); g.fillEllipse(x - 3, gr.getY() + 3, 6, 6); }
-        g.setFont(monoFont(10.0f)); g.setColour(dim); g.drawText(open ? String("OPEN") : (fc >= 1000 ? String(fc / 1000, 2) + " kHz" : String(roundToInt(fc)) + " Hz"), gr.reduced(6, 3).toNearestInt(), Justification::topRight);
-    }
-    // LFO shape with a moving dot
-    {
-        Rectangle<float> lr(840, 372, 226, 58); g.setColour(well); g.fillRoundedRectangle(lr, 3); g.setColour(line); g.drawRoundedRectangle(lr, 3, 1);
+        g.setGradientFill(ColourGradient(gold.withAlpha(0.30f), 0, gr.getY(), gold.withAlpha(0.02f), 0, gr.getBottom(), false)); g.fillPath(fill);
+        g.setColour(gold); g.strokePath(c, PathStrokeType(2.0f));
+        if (!open) { float x = gr.getX() + (float) (std::log(fc / 30) / std::log(20000.0 / 30)) * gr.getWidth();
+            double m = shamanfx::VoiceChain::magnitude(type, fc, rs, fc); float y = jlimit(gr.getY() + 6, gr.getBottom() - 6, gr.getY() + gr.getHeight() * (float) (0.62 - jlimit(-36.0, 30.0, 20 * std::log10(m + 1e-9)) / 66.0 * 0.95));
+            g.setColour(gold.withAlpha(0.35f)); g.fillEllipse(x - 8, y - 8, 16, 16); g.setColour(goldLight); g.fillEllipse(x - 4.5f, y - 4.5f, 9, 9); }
+        g.setFont(monoFont(10.5f)); g.setColour(gold); g.drawText(open ? String("OPEN") : (fc >= 1000 ? String(fc / 1000, 2) + " kHz" : String(roundToInt(fc)) + " Hz"), gr.reduced(8, 4).toNearestInt(), Justification::topRight); }
+
+    // ENVELOPES: amp (gold) and filter (teal), drawn from the knobs
+    section({ 322, 550, 542, 232 }, "ENVELOPES", "every note its own");
+    {   auto v = [this](const char* id) { return (double) proc.apvts.getRawParameterValue(id)->load(); };
+        auto curve = [&](Rectangle<float> gr, double a, double d, double su, double rl, Colour col) { well2(gr); const double hold = 0.6, total = a + d + hold + rl;
+            auto X = [&](double t) { return gr.getX() + 6 + (float) (t / total) * (gr.getWidth() - 12); }; auto Y = [&](double lv) { return gr.getBottom() - 6 - (float) lv * (gr.getHeight() - 12); };
+            Path pth; pth.startNewSubPath(X(0), Y(0)); pth.lineTo(X(a), Y(1));
+            for (int i = 1; i <= 24; ++i) { double t = d * i / 24.0; pth.lineTo(X(a + t), Y(su + (1 - su) * std::exp(-4.6 * t / d))); }
+            pth.lineTo(X(a + d + hold), Y(su)); for (int i = 1; i <= 24; ++i) { double t = rl * i / 24.0; pth.lineTo(X(a + d + hold + t), Y(su * std::exp(-6.9 * t / rl))); }
+            g.setColour(col); g.strokePath(pth, PathStrokeType(2.0f)); };
+        g.setFont(caps(9.5f)); g.setColour(gold); g.drawText("AMP", 334, 580, 100, 12, Justification::centredLeft);
+        g.setColour(teal); g.drawText("FILTER", 598, 580, 100, 12, Justification::centredLeft);
+        curve({ 334, 594, 252, 66 }, v("katk"), v("kdec"), v("ksus"), v("krel"), gold);
+        curve({ 598, 594, 254, 66 }, v("fatk"), v("envdecay"), v("fsus"), v("frel"), teal); }
+
+    // MOTION: LFO shape with a moving dot
+    section({ 874, 76, 294, 196 }, String(CharPointer_UTF8("MOTION \xc2\xb7 LFO")));
+    {   Rectangle<float> lr(886, 104, 270, 58); well2(lr);
         int shp = (int) proc.apvts.getRawParameterValue("lfoshape")->load(); float depth = proc.apvts.getRawParameterValue("lfodepth")->load();
         auto val = [shp](double f) { switch (shp) { case 1: return f < 0.5 ? 4 * f - 1 : 3 - 4 * f; case 2: return 2 * f - 1; case 3: return 1 - 2 * f; case 4: return f < 0.5 ? 1.0 : -1.0;
-                                                     case 5: { static const double v[] = { 0.3, -0.7, 0.9, -0.2, 0.5, -0.9, 0.1, 0.7 }; return v[(int) (f * 8) % 8]; } default: return std::sin(2 * MathConstants<double>::pi * f); } };
-        Path c; for (int i = 0; i <= 100; ++i) { double f = std::fmod(i / 50.0, 1.0); float x = lr.getX() + 6 + (lr.getWidth() - 12) * i / 100.0f, y = lr.getCentreY() - (float) val(f) * (lr.getHeight() * 0.36f);
+                                                     case 5: { static const double vv[] = { 0.3, -0.7, 0.9, -0.2, 0.5, -0.9, 0.1, 0.7 }; return vv[(int) (f * 8) % 8]; } default: return std::sin(2 * MathConstants<double>::pi * f); } };
+        Path c; for (int i = 0; i <= 100; ++i) { double f = std::fmod(i / 50.0, 1.0); float x = lr.getX() + 6 + (lr.getWidth() - 12) * i / 100.0f, y = lr.getCentreY() - (float) val(f) * (lr.getHeight() * 0.38f);
             if (i == 0) c.startNewSubPath(x, y); else c.lineTo(x, y); }
-        g.setColour(violet.withAlpha(depth > 0.001f ? 0.9f : 0.3f)); g.strokePath(c, PathStrokeType(1.5f));
-        float lv = proc.lfoView.load(); g.setColour(violet.withAlpha(depth > 0.001f ? 1.0f : 0.3f));
-        g.fillEllipse(lr.getRight() - 16, lr.getCentreY() - lv * lr.getHeight() * 0.36f - 4, 8, 8);
-        g.setFont(monoFont(10.0f)); g.setColour(dim); g.drawText(depth > 0.001f ? "LFO > CUTOFF" : "LFO OFF", lr.reduced(6, 3).toNearestInt(), Justification::topLeft);
-    }
+        g.setColour(violet.withAlpha(depth > 0.001f ? 1.0f : 0.35f)); g.strokePath(c, PathStrokeType(2.0f));
+        float lvv = proc.lfoView.load(); g.fillEllipse(lr.getRight() - 16, lr.getCentreY() - lvv * lr.getHeight() * 0.38f - 4, 8, 8);
+        g.setFont(caps(9.0f)); g.setColour(dim); g.drawText("RATE", 886, 156, 60, 12, Justification::centredLeft); g.drawText("SHAPE", 1024, 156, 60, 12, Justification::centredLeft);
+        g.setFont(sansFont(11.0f)); g.setColour(depth > 0.001f ? lav : dim); g.drawFittedText(depth > 0.001f ? String("moves the CUTOFF of every note") : String("turn DEPTH up to move the filter"), 970, 214, 186, 40, Justification::centredLeft, 2); }
+    section({ 874, 282, 294, 200 }, "VOICE", keysOn ? "keys = real notes" : "");
+    section({ 874, 492, 294, 140 }, "OUTPUT");
+    section({ 874, 642, 294, 140 }, String(CharPointer_UTF8("EXPORT \xc2\xb7 RATE")));
+    g.setFont(sansFont(10.0f)); g.setColour(dim); g.drawText("drag into Ableton", 886, 652, 270, 12, Justification::centredRight);
+    // pads bar
+    g.setColour(panelC); g.fillRoundedRectangle(12, 792, 1156, 64, 12); g.setColour(line); g.drawRoundedRectangle(12, 792, 1156, 64, 12, 1);
 }
 
 void Panel::timerCallback() {
@@ -468,7 +508,7 @@ void Panel::timerCallback() {
     if (proc.currentPreset() != shownPreset) {        // preset changed from Ableton (automation / mapped MiniLab knob)
         shownPreset = proc.currentPreset(); if (!searching()) setTab(tab == kFav ? kFav : shamanfx::presets()[(size_t) shownPreset].category); else rebuildPresetList();
     }
-    repaint(600, 10, 532, 60); repaint(1086, 182, 72, 34); repaint(578, 370, 490, 62);
+    repaint(822, 8, 346, 50); repaint(334, 104, 518, 92); repaint(334, 384, 518, 70); repaint(886, 104, 270, 58);
 }
 } // namespace fxui
 
