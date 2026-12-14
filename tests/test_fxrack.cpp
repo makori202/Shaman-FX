@@ -85,6 +85,10 @@ int main() {
         const double f0 = goertzel(y, (size_t) (SR / 2), 7000), a1 = goertzel(y, (size_t) (SR / 2), 13000), a2 = goertzel(y, (size_t) (SR / 2), 1000), a3 = goertzel(y, (size_t) (SR / 2), 15000);
         const double worst = 10 * std::log10(std::max({ a1, a2, a3 }) / f0);
         CHECK(worst < -45, "DRIVE TAPE 80%% on 7 kHz: folded-back grit at 1 / 13 / 15 kHz %.0f dB under the note", worst); }
+    {   // a fresh rack with DELAY already on (DRAG WAV) takes the very first sample: the hit at sample 0 is echoed at full level
+        FxRack fx; fx.prepare(SR); FxParams p; p.dlyOn = true; p.dlyTime = 3; p.dlyFb = 0.3; p.dlyMix = 1; double echo = 0;
+        for (int i = 0; i < 26000; ++i) { float l = i == 0 ? 1.0f : 0.0f, r = l; fx.process(l, r, p, -1, 120); if (i > 23000) echo = std::max(echo, (double) std::fabs(l)); }
+        CHECK(echo > 0.9, "a fresh rack with DELAY on (DRAG WAV) echoes the very first hit (%.2f)", echo); }
     {   // RISE: waits for the bar, pitches every repeat higher, ends exactly on the bar line, then the sound is untouched again
         FxRack fx; fx.prepare(SR); FxParams p; p.riseBars = 2; p.risePitch = 12; const double bpm = 120, bps = bpm / 60 / SR;
         std::vector<float> y; std::vector<double> prog; bool before = true, after = true;

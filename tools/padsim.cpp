@@ -55,15 +55,40 @@ int main(int argc, char** argv) {
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
         p.selectPreset(find("Boom Impact Short")); for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; }
+        set("fxrev_lowcut", 20.0f);   // 2.12: the reverb LOW CUT (200 Hz by default) keeps a sub boom out of the wash on purpose - open it for this check
         auto tailDb = [&](bool fxOn) { set("fxrev_on", fxOn ? 1.0f : 0.0f); set("fxrev_mix", 0.6f); set("fxrev_size", 0.9f); set("fxdly_on", fxOn ? 1.0f : 0.0f); set("fxdly_mix", 0.5f); set("fxdly_fb", 0.6f);
             runFor(0.3, nullptr); std::vector<float> rec; p.preview(); runFor(3.0, &rec); p.stopAll(); runFor(0.5, nullptr); double e = 0; for (size_t k = (size_t) (1.5 * sr); k < rec.size(); ++k) e += rec[k] * rec[k]; return 10 * std::log10(e + 1e-12); };
         const double off = tailDb(false), on = tailDb(true);
         printf("%s LIVE: energy 1.5-3 s after an impact: FX off %.1f dB, DELAY + REVERB on %.1f dB\n", on > off + 3 ? "ok:  " : "FAIL:", off, on);
-        auto wavTail = [&] { auto f = p.renderToWavFile(); WavAudioFormat wf; std::unique_ptr<AudioFormatReader> r(wf.createReaderFor(f.createInputStream().release(), true));
-            AudioBuffer<float> x(2, (int) r->lengthInSamples); r->read(&x, 0, (int) r->lengthInSamples, 0, true, true); double e = 0; for (int k = (int) (1.0 * r->sampleRate); k < x.getNumSamples(); ++k) e += x.getSample(0, k) * x.getSample(0, k); return 10 * std::log10(e + 1e-12); };
-        set("fxrev_on", 0); set("fxdly_on", 0); runFor(0.1, nullptr); const double w0 = wavTail(); set("fxrev_on", 1); set("fxdly_on", 1); runFor(0.1, nullptr); const double w1 = wavTail();
-        printf("%s DRAG WAV contains the FX: tail energy %.1f dB without, %.1f dB with\n", w1 > w0 + 3 ? "ok:  " : "FAIL:", w0, w1);
-        set("fxrev_on", 0); set("fxdly_on", 0); return 0; }
+        // 2.12: the files with and without FX are compared sample by sample (the old tail-energy check missed it: the reverb takes some
+        // of the dry sound away and adds its own, so the total in a window can stay the same while the sound has clearly changed)
+        auto wav = [&] { auto f = p.renderToWavFile(); WavAudioFormat wf; std::unique_ptr<AudioFormatReader> r(wf.createReaderFor(f.createInputStream().release(), true));
+            AudioBuffer<float> x(2, (int) r->lengthInSamples); r->read(&x, 0, (int) r->lengthInSamples, 0, true, true); std::vector<float> v((size_t) x.getNumSamples()); for (int k = 0; k < x.getNumSamples(); ++k) v[(size_t) k] = x.getSample(0, k); return v; };
+        set("fxrev_on", 0); set("fxdly_on", 0); runFor(0.1, nullptr); const auto w0 = wav(); set("fxrev_on", 1); set("fxdly_on", 1); runFor(0.1, nullptr); const auto w1 = wav();
+        double e0 = 0, ed = 0; for (size_t k = 0; k < std::min(w0.size(), w1.size()); ++k) { e0 += (double) w0[k] * w0[k]; ed += (double) (w1[k] - w0[k]) * (w1[k] - w0[k]); }
+        const double dd = 10 * std::log10((ed + 1e-20) / (e0 + 1e-20));
+        printf("%s DRAG WAV contains the FX: the file with DELAY + REVERB differs from the dry file by %.1f dB (want > -15)\n", dd > -15 ? "ok:  " : "FAIL:", dd);
+        set("fxrev_on", 0); set("fxdly_on", 0); set("fxrev_lowcut", 200.0f); return 0; }
+    if (argc > 1 && String(argv[1]) == "rise") {    // 2.12 RISE in the plugin: the GO button and the automatable "FX Rise Go"
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        p.selectPreset(find("Space Pad Deep")); set("loop", 1); for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; }
+        set("fxrise_len", 0); int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        const double bar = 240.0 / p.bpm();
+        // button
+        p.preview(); runFor(0.5, nullptr); p.riseClick = 1; runFor(0.05, nullptr); const float v0 = p.riseView.load(); runFor(bar, nullptr); const float v1 = p.riseView.load();
+        runFor(bar + 0.2, nullptr); const float v2 = p.riseView.load();
+        check(v0 >= 0 && v0 < 0.1 && v1 > 0.4 && v1 < 0.6 && v2 < -0.9, "GO button (transport stopped): starts at once, halfway after 1 bar (" + String(v1, 2) + "), over after 2 bars");
+        p.riseClick = 1; runFor(0.3, nullptr); p.riseClick = 1; runFor(0.05, nullptr); check(p.riseView.load() < -0.9f, "GO again while it runs = STOP");
+        // automation: ON = go, OFF before the end = stop
+        set("fxrise_on", 1); runFor(0.3, nullptr); const float a1 = p.riseView.load(); set("fxrise_on", 0); runFor(0.05, nullptr); const float a2 = p.riseView.load();
+        check(a1 > 0 && a2 < -0.9f, "automation 'FX Rise Go': ON starts it, OFF before the end stops it");
+        // the sound climbs: average pitch (zero crossings) in the first and last quarter
+        std::vector<float> rec; p.riseClick = 1; runFor(2 * bar, &rec); p.stopAll(); runFor(0.3, nullptr);
+        auto zc = [&](double a, double b) { size_t i0 = (size_t) (a * sr), i1 = std::min(rec.size(), (size_t) (b * sr)); int z = 0; for (size_t i = i0 + 1; i < i1; ++i) if ((rec[i - 1] < 0) != (rec[i] < 0)) ++z; return z / ((i1 - i0) / sr) / 2; };
+        const double f1 = zc(0.1 * bar, 0.45 * bar), f2 = zc(1.55 * bar, 1.85 * bar);
+        check(f2 > f1 * 1.3, "the riser climbs: " + String(f1, 0) + " Hz average in the first quarter, " + String(f2, 0) + " Hz in the last");
+        set("loop", 0); printf(fails ? "%d RISE CHECK(S) FAILED\n" : "ALL RISE CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "clean") {   // 2.12: PLAY at a preset's defaults = the rendered sound (= DRAG WAV) in every band, also after knobs were left turned on the previous preset
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
         auto fftBand = [&](const std::vector<double>& x, double lo, double hi) { const int N = 1 << 14; std::vector<std::complex<double>> w((size_t) N); double e = 0;
@@ -144,7 +169,7 @@ int main(int argc, char** argv) {
                 for (size_t i = 0; i < 4096 && a + i < x.size(); ++i) { double s0 = x[a + i] * (0.5 - 0.5 * std::cos(2 * M_PI * i / 4096)) + w * s1 - s2; s2 = s1; s1 = s0; }
                 double m = s1 * s1 + s2 * s2 - w * s1 * s2; num += f * m; den += m; } return num / std::max(1e-12, den); };
         int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
-        p.selectPreset(find(argc > 2 ? argv[2] : "Space Pad Deep")); wait(); const int root = p.rootMidi();
+                p.selectPreset(find(argc > 2 ? argv[2] : "Space Pad Deep")); wait(); const int root = p.rootMidi();
         check(p.apvts.getRawParameterValue("playkeys")->load() > 0.5f, "PLAY BY KEYS is on by default");
         { set("katk", 2.0f); std::vector<float> r; note(root, 110, 3.0, 0.3, r); set("katk", 0.01f); const double a = rmsAt(r, 0.0, 0.1), s2 = rmsAt(r, 2.5, 0.3);
           check(db(s2, a) >= 20, "KEYS ATTACK 2 s: first 100 ms is " + String(db(s2, a), 1) + " dB below the held level (want >= 20)"); }
@@ -153,8 +178,11 @@ int main(int argc, char** argv) {
           std::vector<float> r2; note(root, 110, 1.0, 2.5, r2); check(db(rmsAt(r2, 0.8, 0.2), rmsAt(r2, 2.0, 0.2)) > 40, "KEYS RELEASE 400 ms: silent 1 s after (" + String(-db(rmsAt(r2, 0.8, 0.2), rmsAt(r2, 2.0, 0.2)), 1) + " dB)"); }
         { set("velamp", 24.0f); std::vector<float> a, b; note(root, 127, 1.0, 0.5, a); note(root, 8, 1.0, 0.5, b); const double d = db(rmsAt(a, 0.6, 0.3), rmsAt(b, 0.6, 0.3));
           check(std::fabs(d - 24 * (1 - 8 / 127.0) * 0 - 22.5) < 3.0 || d > 18, "VELOCITY 24 dB range: hard vs soft = " + String(d, 1) + " dB"); set("velamp", 6.02f); }
+        // 2.12: the filter envelope is checked on a sound with highs (Space Pad Deep now renders with its own dark TONE, like its WAV -
+        // there is nothing up top for an envelope to open); everything else stays on the sustained pad
+        p.selectPreset(find("Sitar Soft")); wait(); const int rootS = p.rootMidi();
         { set("ftype", 0); set("cutoff", 400.0f); set("res", 0.6f); set("envamt", 0.7f); set("fatk", 0.003f); set("envdecay", 0.6f); set("fsus", 0.0f); runFor(0.2, nullptr);
-          std::vector<float> r; note(root, 120, 1.2, 0.3, r); const double c1 = centroid(r, 0.03), c2 = centroid(r, 1.0);
+          std::vector<float> r; note(rootS, 120, 1.2, 0.3, r); const double c1 = centroid(r, 0.03), c2 = centroid(r, 1.0);
           check(c1 > c2 * 1.5, "FILTER ENVELOPE per note: bright at the hit (" + String(c1, 0) + " Hz centroid) -> darker after 1 s (" + String(c2, 0) + " Hz)");
           std::vector<float> ch; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 120), 0); runFor(bs / sr, &ch); midi.clear(); runFor(0.8, &ch);
           midi.addEvent(MidiMessage::noteOn(1, root + 7, (uint8) 120), 0); runFor(bs / sr, &ch); midi.clear(); runFor(0.3, &ch);

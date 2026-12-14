@@ -91,6 +91,7 @@ public:
 
     // beatPos: position in beats (host transport) or < 0 when stopped (the rack then runs its own clock at bpm)
     void process(float& l, float& r, const FxParams& p, double beatPos, double bpm) {
+        if (fresh) { eDrv = p.drvOn; ePha = p.phaOn; eDly = p.dlyOn; eRev = p.revOn; eDuck = p.duckOn; }   // a fresh rack (DRAG WAV, first block): what is on IS on - no fade-in eating the first hit
         const bool rising = riseState != 0 || riseMix > 0 || riseCmd == 1;
         const bool busy = p.anyOn() || eDrv + ePha + eDly + eRev + eDuck > 0 || dlyTail > 0 || revTail > 0;
         if (!busy && !rising) { riseCmd = 0; if (ringN) ringN = 0; freeBeat = beatPos >= 0 ? beatPos : freeBeat; return; }   // bit-exact bypass
