@@ -10,6 +10,7 @@ public:
     LnF();
     void drawRotarySlider(juce::Graphics&, int, int, int, int, float, float, float, juce::Slider&) override;
     void drawButtonBackground(juce::Graphics&, juce::Button&, const juce::Colour&, bool, bool) override;
+    void drawButtonText(juce::Graphics&, juce::TextButton&, bool, bool) override;
     juce::Font getTextButtonFont(juce::TextButton&, int) override;
     juce::Font getComboBoxFont(juce::ComboBox&) override;
     juce::Font getPopupMenuFont() override;
@@ -76,7 +77,17 @@ private:
     DragButton drag, dragMidi;
     std::array<juce::TextButton, 6> ftBtn;                 // v3.0 filter type as a row of buttons (C layout)
     const void* waveFor = nullptr; std::vector<float> waveMin, waveMax;   // the rendered sound's waveform (SOURCE display)
+    juce::String shapedKey; double shapedAt = 0; std::vector<float> shapedMin, shapedMax;   // 2.10.1: the same waveform after FILTER / DRIVE / ENVELOPE / TONE
+    void updateShapedWave();
     void drawBackground(juce::Graphics&);
+    // 2.11 live FX rack: 6 rows (DRIVE PHASER DELAY REVERB DUCK OUTPUT), the selected one's controls below
+    struct FxModule { juce::String name, onId; std::vector<juce::Component*> controls; };
+    std::vector<FxModule> fxMods; int fxSel = 2;
+    std::array<juce::TextButton, 6> fxRow, fxPower; juce::TextButton fxFreeze { "FREEZE" };
+    std::vector<std::unique_ptr<Knob>> fxKnobs; juce::ComboBox fxDrvType, fxPhaRate, fxDlyTime;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> fxBtnAtt;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> fxBoxAtt;
+    void selectFx(int m); juce::String fxSummary(int m) const;
     std::vector<std::unique_ptr<Pad>> pads;
     int tab = 0, family = 0, shownPreset = -1; bool syncing = false; juce::Random rng;
 };

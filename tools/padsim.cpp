@@ -50,6 +50,34 @@ int main(int argc, char** argv) {
         auto a = pitchOf(p.rootMidi()), b = pitchOf(p.rootMidi() + 7);
         printf("PLAY BY KEYS: root %.1f Hz (peak %.2f), +7 semitones %.1f Hz -> interval %.2f semitones (root vs F#: %.2f)\n", a.first, a.second, b.first, 12 * std::log2(b.first / a.first), 12 * std::log2(a.first / (440.0 * std::pow(2.0, (p.rootMidi() - 69) / 12.0))));
         return 0; }
+    if (argc > 1 && String(argv[1]) == "fxcheck") {        // 2.11: FX work live and are in DRAG WAV
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        p.selectPreset(find("Boom Impact Short")); for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; }
+        auto tailDb = [&](bool fxOn) { set("fxrev_on", fxOn ? 1.0f : 0.0f); set("fxrev_mix", 0.6f); set("fxrev_size", 0.9f); set("fxdly_on", fxOn ? 1.0f : 0.0f); set("fxdly_mix", 0.5f); set("fxdly_fb", 0.6f);
+            runFor(0.3, nullptr); std::vector<float> rec; p.preview(); runFor(3.0, &rec); p.stopAll(); runFor(0.5, nullptr); double e = 0; for (size_t k = (size_t) (1.5 * sr); k < rec.size(); ++k) e += rec[k] * rec[k]; return 10 * std::log10(e + 1e-12); };
+        const double off = tailDb(false), on = tailDb(true);
+        printf("%s LIVE: energy 1.5-3 s after an impact: FX off %.1f dB, DELAY + REVERB on %.1f dB\n", on > off + 3 ? "ok:  " : "FAIL:", off, on);
+        auto wavTail = [&] { auto f = p.renderToWavFile(); WavAudioFormat wf; std::unique_ptr<AudioFormatReader> r(wf.createReaderFor(f.createInputStream().release(), true));
+            AudioBuffer<float> x(2, (int) r->lengthInSamples); r->read(&x, 0, (int) r->lengthInSamples, 0, true, true); double e = 0; for (int k = (int) (1.0 * r->sampleRate); k < x.getNumSamples(); ++k) e += x.getSample(0, k) * x.getSample(0, k); return 10 * std::log10(e + 1e-12); };
+        set("fxrev_on", 0); set("fxdly_on", 0); runFor(0.1, nullptr); const double w0 = wavTail(); set("fxrev_on", 1); set("fxdly_on", 1); runFor(0.1, nullptr); const double w1 = wavTail();
+        printf("%s DRAG WAV contains the FX: tail energy %.1f dB without, %.1f dB with\n", w1 > w0 + 3 ? "ok:  " : "FAIL:", w0, w1);
+        set("fxrev_on", 0); set("fxdly_on", 0); return 0; }
+    if (argc > 1 && String(argv[1]) == "levels") {         // 2.10.1: after choosing a preset, PLAY must sound as loud as the rendered sound (every category)
+        std::set<int> cats; int fails = 0;
+        for (int i = 0; i < shamanfx::numPresets(); i += 1) { const int c = shamanfx::presets()[(size_t) i].category; if (cats.count(c)) continue; cats.insert(c);
+            p.selectPreset(i); for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; }
+            if (auto* tq = p.apvts.getParameter("tone")) tq->setValueNotifyingHost(1.0f);   // TONE is a live tone control by design: compare with it open
+            runFor(0.2, nullptr);
+            auto m = p.mainCopy(); std::vector<float> rec; p.preview(); runFor(1.5, &rec); p.stopAll(); runFor(0.4, nullptr);
+            double em = 0, er = 0; const size_t n = std::min(rec.size(), m->size()); for (size_t k = (size_t) (0.6 * sr); k < n; ++k) { const double v = 0.5 * (m->L[k] + m->R[k]); em += v * v; er += rec[k] * rec[k]; }
+            const double db = 10 * std::log10((er + 1e-12) / (em + 1e-12)); const bool ok = std::fabs(db) < 2.0; if (!ok) ++fails;
+            if (!ok) { auto q = [&](const char* id) { return p.apvts.getRawParameterValue(id)->load(); };
+                printf("      ftype %.0f cutoff %.0f res %.2f drive %.2f envamt %.2f lfodepth %.2f tone %.2f width %.2f volume %.2f psych %.2f\n", q("ftype"), q("cutoff"), q("res"), q("drive"), q("envamt"), q("lfodepth"), q("tone"), q("width"), q("volume"), q("psych")); }
+            if (!ok) { AudioBuffer<float> b(2, (int) n); for (size_t k = 0; k < n; ++k) { b.setSample(0, (int) k, rec[k]); b.setSample(1, (int) k, 0.5f * (m->L[k] + m->R[k])); }
+                File out("/tmp/lvl_" + String(i) + ".wav"); out.deleteFile(); WavAudioFormat wf; std::unique_ptr<AudioFormatWriter> w(wf.createWriterFor(new FileOutputStream(out), sr, 2, 24, {}, 0)); w->writeFromAudioSampleBuffer(b, 0, b.getNumSamples()); }
+            printf("%s %-14s %-28s PLAY vs rendered: %+.1f dB\n", ok ? "ok:  " : "FAIL:", shamanfx::categoryName(c), shamanfx::presets()[(size_t) i].name.c_str(), db); }
+        printf(fails ? "%d CATEGORY LEVEL CHECK(S) FAILED\n" : "ALL CATEGORY LEVELS OK\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "loadtime") {       // 2.9.1: how long after choosing a preset until main / root key / +-12 keys / pads are ready
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
         for (int a = 2; a < argc; ++a) { const int idx = find(argv[a]); runFor(0.3, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(800));

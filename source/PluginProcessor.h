@@ -4,6 +4,7 @@
 #include "PresetBank.h"
 #include "Shape.h"
 #include "../core/VoiceChain.h"
+#include "../core/FxRack.h"
 #include <array>
 #include <set>
 #include <memory>
@@ -48,6 +49,8 @@ public:
     void selectPreset(int index);                     // loads the preset's sound settings into the knobs
     shamanfx::SoundParams currentSound() const;       // what the knobs say right now
     std::shared_ptr<const shamanfx::Stereo> mainCopy() { std::lock_guard<std::mutex> l(bufLock); return mainBuf; }   // GUI waveform
+    shamanfx::VoiceChainParams chainParams() const;   // v2.9 per-voice chain (public: the GUI draws its effect)
+    shamanfx::FxParams fxParams() const;               // 2.11 live FX rack
     bool mainReady() const { return mainVersion.load() >= renderVersion.load(); }   // tools
     void preview() { previewWant = std::max(previewWant.load(), renderVersion.load()); previewRequest = true; }   // v2.8: waits for the sound you just asked for (NEW SOUND / NEW NOTES used to play the old one first)
     void stopAll() { stopRequest = true; }
@@ -55,7 +58,7 @@ public:
     void releasePad(int p) { padReleaseMask |= (1 << p); }
     std::atomic<int> padReleaseMask { 0 };
     std::atomic<int> padPreviewMask { 0 };
-    std::atomic<float> lfoView { 0 }, cutoffView { -1 };                 // for the GUI's LFO lamp
+    std::atomic<float> lfoView { 0 }, cutoffView { -1 }, playPosView { -1 };   // playPosView: where the newest playing note is in its sound (0..1), -1 = silent                 // for the GUI's LFO lamp
     juce::File renderToWavFile();                     // for drag & drop into Ableton
     std::array<int, numPads> pads;                    // preset index on each pad
     void assignPad(int pad, int preset) { pads[(size_t)pad] = preset; requestRender(); }
@@ -115,7 +118,7 @@ private:
     float volGain = 1.0f;
     shamanfx::Shape shape; bool shapeReady = false;
     shamanfx::ShapeParams shapeParams() const;
-    shamanfx::VoiceChainParams chainParams() const;   // v2.9 per-voice chain
+    shamanfx::FxRack fx; bool fxReady = false;
     shamanfx::VoiceChainParams vcpNow; double lfoOctNow = 0, bendSemis = 0, bendMul = 1;
     std::unique_ptr<juce::PropertiesFile> globalProps;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ShamanFXProcessor)

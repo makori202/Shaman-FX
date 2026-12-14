@@ -77,6 +77,16 @@ void LnF::drawButtonBackground(Graphics& g, Button& b, const Colour&, bool over,
     g.fillRoundedRectangle(r, 7);
     g.setColour(on ? goldDeep : over ? lineHi : line); g.drawRoundedRectangle(r, 7, 1);
 }
+void LnF::drawButtonText(Graphics& g, TextButton& b, bool over, bool down) {
+    if ((bool) b.getProperties()["row"]) {           // FX rack row: name left, current setting right
+        auto r = b.getLocalBounds().reduced(10, 0); const bool sel = b.getToggleState();
+        g.setFont(caps(10.5f)); g.setColour(sel ? Colour(0xff1a0d02) : Colour(0xfff5f0ff)); g.drawText(b.getButtonText(), r, Justification::centredLeft);
+        g.setFont(monoFont(10.0f)); g.setColour(sel ? Colour(0xff3a2400) : Colour(0xffffc83d)); g.drawText(b.getProperties()["summary"].toString(), r, Justification::centredRight); return; }
+    if ((bool) b.getProperties()["power"]) {         // FX on/off: a lamp
+        auto r = b.getLocalBounds().toFloat().withSizeKeepingCentre(10, 10); g.setColour(b.getToggleState() ? Colour(0xffffc83d) : Colour(0xff4a2d80)); g.fillEllipse(r);
+        if (b.getToggleState()) { g.setColour(Colour(0x55ffc83d)); g.fillEllipse(r.expanded(4)); } return; }
+    LookAndFeel_V4::drawButtonText(g, b, over, down);
+}
 Font LnF::getTextButtonFont(TextButton& b, int h) { float s = jmin(12.0f, h * 0.42f); return ascii(b.getButtonText()) ? caps(s) : monoFont(s + 3); }
 Font LnF::getComboBoxFont(ComboBox&) { return sansFont(12.5f); }
 Font LnF::getPopupMenuFont() { return sansFont(14.0f); }
@@ -327,6 +337,32 @@ Panel::Panel(ShamanFXProcessor& p)
     for (int t = 0; t < 6; ++t) { auto& b = ftBtn[(size_t) t]; b.setButtonText(shamanfx::filterTypeName(t)); b.setClickingTogglesState(false); addAndMakeVisible(b);
         b.onClick = [this, t] { if (auto* q = proc.apvts.getParameter("ftype")) q->setValueNotifyingHost(q->convertTo0to1((float) t)); for (int k = 0; k < 6; ++k) ftBtn[(size_t) k].setToggleState(k == t, dontSendNotification); repaint(); }; }
     ftypeBox.setVisible(false);
+    {   // 2.11 FX rack
+        using BA2 = AudioProcessorValueTreeState::ButtonAttachment; using CA2 = AudioProcessorValueTreeState::ComboBoxAttachment;
+        auto knob = [&](const char* id, const char* lab, bool bip = false) { fxKnobs.push_back(std::make_unique<Knob>(proc.apvts, id, lab, 38, bip)); addChildComponent(*fxKnobs.back()); return (Component*) fxKnobs.back().get(); };
+        fxDrvType.addItemList({ "TAPE", "FOLD", "CRUSH" }, 1); fxBoxAtt.push_back(std::make_unique<CA2>(proc.apvts, "fxdrv_type", fxDrvType));
+        StringArray syncs; for (int k = 0; k < 8; ++k) syncs.add(shamanfx::syncName(k));
+        fxPhaRate.addItemList(syncs, 1); fxBoxAtt.push_back(std::make_unique<CA2>(proc.apvts, "fxpha_rate", fxPhaRate));
+        fxDlyTime.addItemList(syncs, 1); fxBoxAtt.push_back(std::make_unique<CA2>(proc.apvts, "fxdly_time", fxDlyTime));
+        for (auto* b : { &fxDrvType, &fxPhaRate, &fxDlyTime }) addChildComponent(b);
+        fxFreeze.setClickingTogglesState(true); fxBtnAtt.push_back(std::make_unique<BA2>(proc.apvts, "fxrev_freeze", fxFreeze)); addChildComponent(fxFreeze);
+        fxFreeze.setTooltip("FREEZE: hold the reverb wash forever (no new sound goes in) - great under a break");
+        fxMods = { { "DRIVE", "fxdrv_on", { &fxDrvType, knob("fxdrv_amt", "AMOUNT"), knob("fxdrv_tone", "TONE"), knob("fxdrv_mix", "MIX") } },
+                   { "PHASER", "fxpha_on", { &fxPhaRate, knob("fxpha_depth", "DEPTH"), knob("fxpha_fb", "FEEDBACK"), knob("fxpha_mix", "MIX") } },
+                   { "DELAY", "fxdly_on", { &fxDlyTime, knob("fxdly_fb", "FEEDBACK"), knob("fxdly_tone", "TONE"), knob("fxdly_mix", "MIX") } },
+                   { "REVERB", "fxrev_on", { &fxFreeze, knob("fxrev_size", "SIZE"), knob("fxrev_damp", "DAMP"), knob("fxrev_mix", "MIX") } },
+                   { "DUCK", "fxduck_on", { knob("fxduck_depth", "DEPTH"), knob("fxduck_rel", "RELEASE") } },
+                   { "OUTPUT", "", { &volume, &width } } };
+        for (int m = 0; m < 6; ++m) { auto& r = fxRow[(size_t) m]; r.setButtonText(fxMods[(size_t) m].name); r.getProperties().set("row", true); addAndMakeVisible(r);
+            r.onClick = [this, m] { selectFx(m); };
+            auto& pw = fxPower[(size_t) m]; if (fxMods[(size_t) m].onId.isEmpty()) continue;
+            pw.setClickingTogglesState(true); pw.getProperties().set("power", true); addAndMakeVisible(pw);
+            fxBtnAtt.push_back(std::make_unique<BA2>(proc.apvts, fxMods[(size_t) m].onId, pw)); pw.setTooltip("on / off");
+            pw.onClick = [this] { repaint(874, 200, 294, 380); }; }
+        fxRow[3].setTooltip("REVERB with FREEZE"); fxRow[2].setTooltip("ping-pong DELAY synced to the tempo - turn FEEDBACK up for a throw");
+        fxRow[4].setTooltip("DUCK: the sound dips on every beat to make room for the kick");
+        selectFx(2);
+    }
     // v3.0 labels in the C layout
     setTab(shamanfx::presets()[(size_t) p.currentPreset()].category);
     shownPreset = p.currentPreset();
@@ -336,6 +372,25 @@ Panel::~Panel() { setLookAndFeel(nullptr); categoryList.setModel(nullptr); famil
 
 // v3.0 layout "C2" (Serum-style sections side by side, the ape behind):
 // header 0-64 | BROWSER 12-312 x 76-782 | SOURCE / FILTER / ENVELOPES 322-864 | MOTION / VOICE / OUTPUT / EXPORT 874-1168 | pads + play 12-1168 x 792-856
+void Panel::selectFx(int m) {
+    fxSel = m; for (int k = 0; k < (int) fxMods.size(); ++k) { for (auto* c : fxMods[(size_t) k].controls) c->setVisible(k == m); fxRow[(size_t) k].setToggleState(k == m, dontSendNotification); }
+    // lay out the selected module's controls: a selector (if any) on top-left, knobs in a row
+    auto& mod = fxMods[(size_t) m]; int x = 884; const int y = 420;
+    for (auto* c : mod.controls) { if (dynamic_cast<ComboBox*>(c) != nullptr || dynamic_cast<TextButton*>(c) != nullptr) { c->setBounds(1052, 392, 106, 22); continue; }
+        c->setBounds(x, y, 70, 88); x += 70; }
+    repaint(874, 200, 294, 380);
+}
+String Panel::fxSummary(int m) const {
+    auto v = [this](const char* id) { return proc.apvts.getRawParameterValue(id)->load(); }; auto pc = [](float f) { return String(roundToInt(f * 100)) + "%"; };
+    switch (m) {
+        case 0: return String(shamanfx::drvTypeName((int) v("fxdrv_type"))) + " " + pc(v("fxdrv_amt"));
+        case 1: return String(shamanfx::syncName((int) v("fxpha_rate"))) + " " + pc(v("fxpha_mix"));
+        case 2: return String(shamanfx::syncName((int) v("fxdly_time"))) + " fb " + pc(v("fxdly_fb"));
+        case 3: return (v("fxrev_freeze") > 0.5f ? String("FROZEN ") : String()) + "size " + pc(v("fxrev_size"));
+        case 4: return String(roundToInt(-24 * v("fxduck_depth"))) + " dB";
+        default: return String(v("volume"), 1) + " dB  W " + pc(v("width"));
+    }
+}
 void Panel::resized() {
     prev.setBounds(790, 11, 32, 42); next.setBounds(1136, 11, 32, 42);
     // BROWSER
@@ -346,7 +401,7 @@ void Panel::resized() {
     // SOURCE 322..864 x 76..316
     int kx = 330; for (auto* k : { &psych, &tone, &space }) { k->setBounds(kx, 206, 76, 100); kx += 78; }
     keyBox.setBounds(572, 216, 62, 24); octBox.setBounds(640, 216, 74, 24); lengthBox.setBounds(720, 216, 70, 24); oneshot.setBounds(796, 216, 58, 24);
-    scaleBox.setBounds(572, 252, 142, 24); sub.setBounds(720, 252, 44, 24);
+    scaleBox.setBounds(572, 252, 110, 24); sub.setBounds(686, 252, 40, 24); loopBtn.setBounds(730, 252, 56, 24); reverse.setBounds(790, 252, 64, 24);
     newNotes.setBounds(572, 282, 138, 26); newSound.setBounds(716, 282, 138, 26);
     // FILTER 322..864 x 326..540
     for (int t = 0; t < 6; ++t) ftBtn[(size_t) t].setBounds(334 + t * 87, 354, t == 5 ? 83 : 82, 24);
@@ -354,17 +409,20 @@ void Panel::resized() {
     // ENVELOPES 322..864 x 550..782
     { int x = 334; for (auto* k : { &kAtk, &kDec, &kSus, &kRel }) { k->setBounds(x, 664, 62, 84); x += 63; }
       x = 598; for (auto* k : { &envAmt, &fAtk, &envDecay, &fSus, &fRel }) { k->setBounds(x, 664, 52, 84); x += 51; } }
-    // MOTION 874..1168 x 76..272
-    lfoRateBox.setBounds(886, 168, 132, 24); lfoShapeBox.setBounds(1024, 168, 132, 24); lfoDepth.setBounds(886, 196, 76, 76);
-    // VOICE 874..1168 x 282..482
-    playKeys.setBounds(886, 310, 132, 28); keyModeBox.setBounds(1024, 310, 132, 28);
-    { int x = 886; for (auto* k : { &glide, &bendK, &velAmp }) { k->setBounds(x, 348, 90, 84); x += 90; } }
+    // MOTION 874..1168 x 76..190
+    lfoRateBox.setBounds(886, 158, 90, 22); lfoShapeBox.setBounds(982, 158, 96, 22); lfoDepth.setBounds(1084, 96, 76, 88);
+    // FX RACK 874..1168 x 200..512
+    for (int m = 0; m < 6; ++m) { fxPower[(size_t) m].setBounds(882, 230 + m * 26, 24, 24); fxRow[(size_t) m].setBounds(908, 230 + m * 26, 250, 24); }
+    selectFx(fxSel);
+    // VOICE 874..1168 x 522..672
+    playKeys.setBounds(886, 548, 132, 26); keyModeBox.setBounds(1024, 548, 132, 26);
+    { int x = 886; for (auto* k : { &glide, &bendK, &velAmp }) { k->setBounds(x, 580, 90, 84); x += 90; } }
     // OUTPUT 874..1168 x 492..632
-    volume.setBounds(886, 518, 90, 104); width.setBounds(976, 518, 90, 104);
-    loopBtn.setBounds(1072, 526, 84, 28); reverse.setBounds(1072, 560, 84, 28);
-    // EXPORT 874..1168 x 642..782
-    drag.setBounds(886, 668, 132, 44); dragMidi.setBounds(1024, 668, 132, 44);
-    fav.setBounds(886, 720, 62, 28); nope.setBounds(952, 720, 72, 28); assign.setBounds(1028, 720, 128, 28);
+
+
+    // EXPORT 874..1168 x 682..782
+    drag.setBounds(884, 712, 92, 40); dragMidi.setBounds(980, 712, 92, 40); assign.setBounds(1076, 712, 84, 40); assign.setButtonText("TO PAD");
+    fav.setVisible(false); nope.setVisible(false);   // rating = the heart / X in the browser rows
     // pads + play 12..1168 x 792..856
     for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(20 + i * 112, 798, 108, 52);
     play.setBounds(928, 802, 128, 44); stop.setBounds(1062, 802, 98, 44);
@@ -434,14 +492,21 @@ void Panel::paint(Graphics& g) {
                 for (int c = 0; c < cols; ++c) { size_t a = n * c / cols, b = n * (c + 1) / cols; float lo = 0, hi = 0;
                     for (size_t i = a; i < b; i += 4) { float v = 0.5f * (m->L[i] + m->R[i]); lo = jmin(lo, v); hi = jmax(hi, v); } waveMin[(size_t) c] = lo; waveMax[(size_t) c] = hi; } }
             float pk = 1e-6f; for (size_t c = 0; c < waveMax.size(); ++c) pk = jmax(pk, waveMax[c], -waveMin[c]);
-            Path p; const float mid = wr.getCentreY(), hh = wr.getHeight() * 0.44f;
-            for (size_t c = 0; c < waveMax.size(); ++c) { float x = wr.getX() + 4 + (wr.getWidth() - 8) * c / (float) waveMax.size(); p.addRectangle(x, mid - waveMax[c] / pk * hh, 1.4f, jmax(1.0f, (waveMax[c] - waveMin[c]) / pk * hh)); }
-            g.setGradientFill(ColourGradient(violet, 0, wr.getY(), Colour(0xff8a3fe0), 0, wr.getBottom(), false)); g.fillPath(p); }
+            const float mid = wr.getCentreY(), hh = wr.getHeight() * 0.44f;
+            auto bars = [&](const std::vector<float>& mn, const std::vector<float>& mx) { Path p;
+                for (size_t c = 0; c < mx.size(); ++c) { float x = wr.getX() + 4 + (wr.getWidth() - 8) * c / (float) mx.size(); p.addRectangle(x, mid - mx[c] / pk * hh, 1.4f, jmax(1.0f, (mx[c] - mn[c]) / pk * hh)); }
+                return p; };
+            const bool shaped = shapedMax.size() == waveMax.size();
+            g.setColour(violet.withAlpha(shaped ? 0.22f : 1.0f)); g.fillPath(bars(waveMin, waveMax));                 // the sound as rendered (faint)
+            if (shaped) { g.setGradientFill(ColourGradient(goldLight, 0, wr.getY(), violet, 0, wr.getBottom(), false)); g.fillPath(bars(shapedMin, shapedMax)); }   // what you hear now
+            const float pp = proc.playPosView.load();                                                                   // where the sound is right now
+            if (pp >= 0) { const float x = wr.getX() + 4 + (wr.getWidth() - 8) * jlimit(0.0f, 1.0f, pp);
+                g.setColour(gold.withAlpha(0.25f)); g.fillRect(x - 3, wr.getY() + 2, 7.0f, wr.getHeight() - 4); g.setColour(goldLight); g.fillRect(x - 0.75f, wr.getY() + 2, 1.5f, wr.getHeight() - 4); } }
         g.setFont(caps(9.0f)); g.setColour(dim); g.drawText(keysOn ? "PLAY BY KEYS ON" : "KEYS PLAY THE WHOLE SOUND", wr.reduced(8, 4).toNearestInt(), Justification::topRight); }
     g.setFont(caps(9.0f)); g.setColour(dim);
     g.drawText("KEY", 572, 202, 60, 12, Justification::centredLeft); g.drawText("OCTAVE", 640, 202, 74, 12, Justification::centredLeft);
     g.drawText("LENGTH", 720, 202, 70, 12, Justification::centredLeft); g.drawText("SCALE", 572, 240, 140, 12, Justification::centredLeft);
-    g.setColour(dim.withAlpha(0.8f)); g.setFont(sansFont(9.5f)); g.drawText(String(CharPointer_UTF8("\xe2\x86\xbb re-render")), 330, 196, 230, 12, Justification::centredLeft);
+    g.setColour(dim.withAlpha(0.8f)); g.setFont(sansFont(9.5f)); g.drawText(String(CharPointer_UTF8("PSYCH + SPACE \xe2\x86\xbb re-render  \xc2\xb7  TONE live")), 330, 196, 236, 12, Justification::centredLeft);
 
     // FILTER: type buttons, live response, knobs
     section({ 322, 326, 542, 214 }, String(CharPointer_UTF8("FILTER \xc2\xb7 EVERY NOTE ITS OWN")));
@@ -450,7 +515,7 @@ void Panel::paint(Graphics& g) {
         g.setColour(line.withAlpha(0.7f)); for (double f : { 100.0, 1000.0, 10000.0 }) { float x = gr.getX() + (float) (std::log(f / 30) / std::log(20000.0 / 30)) * gr.getWidth(); g.fillRect(x, gr.getY() + 4, 1.0f, gr.getHeight() - 8); }
         float rs = proc.apvts.getRawParameterValue("res")->load();
         double knobFc = proc.apvts.getRawParameterValue("cutoff")->load(), liveFc = proc.cutoffView.load();
-        bool open = (type <= 1 || type == 5) && knobFc >= 15900 && rs < 1e-4f && proc.apvts.getRawParameterValue("lfodepth")->load() < 1e-4f && std::abs(proc.apvts.getRawParameterValue("envamt")->load()) < 1e-4f;
+        bool open = (((type <= 1 || type == 5) && knobFc >= 15900) || (type == 3 && knobFc <= 41)) && rs < 1e-4f && proc.apvts.getRawParameterValue("lfodepth")->load() < 1e-4f && std::abs(proc.apvts.getRawParameterValue("envamt")->load()) < 1e-4f;
         double fc = open ? 20000.0 : (liveFc > 20 ? liveFc : knobFc);
         Path c; for (int i = 0; i <= 160; ++i) { double f = 30 * std::pow(20000.0 / 30, i / 160.0), m = open ? 1.0 : shamanfx::VoiceChain::magnitude(type, fc, rs, f);
             double db = jlimit(-36.0, 30.0, 20 * std::log10(m + 1e-9)); float x = gr.getX() + gr.getWidth() * i / 160.0f, y = gr.getY() + gr.getHeight() * (float) (0.62 - db / 66.0 * 0.95);
@@ -478,8 +543,8 @@ void Panel::paint(Graphics& g) {
         curve({ 598, 594, 254, 66 }, v("fatk"), v("envdecay"), v("fsus"), v("frel"), teal); }
 
     // MOTION: LFO shape with a moving dot
-    section({ 874, 76, 294, 196 }, String(CharPointer_UTF8("MOTION \xc2\xb7 LFO")));
-    {   Rectangle<float> lr(886, 104, 270, 58); well2(lr);
+    section({ 874, 76, 294, 114 }, String(CharPointer_UTF8("MOTION \xc2\xb7 LFO")));
+    {   Rectangle<float> lr(886, 104, 192, 48); well2(lr);
         int shp = (int) proc.apvts.getRawParameterValue("lfoshape")->load(); float depth = proc.apvts.getRawParameterValue("lfodepth")->load();
         auto val = [shp](double f) { switch (shp) { case 1: return f < 0.5 ? 4 * f - 1 : 3 - 4 * f; case 2: return 2 * f - 1; case 3: return 1 - 2 * f; case 4: return f < 0.5 ? 1.0 : -1.0;
                                                      case 5: { static const double vv[] = { 0.3, -0.7, 0.9, -0.2, 0.5, -0.9, 0.1, 0.7 }; return vv[(int) (f * 8) % 8]; } default: return std::sin(2 * MathConstants<double>::pi * f); } };
@@ -487,17 +552,45 @@ void Panel::paint(Graphics& g) {
             if (i == 0) c.startNewSubPath(x, y); else c.lineTo(x, y); }
         g.setColour(violet.withAlpha(depth > 0.001f ? 1.0f : 0.35f)); g.strokePath(c, PathStrokeType(2.0f));
         float lvv = proc.lfoView.load(); g.fillEllipse(lr.getRight() - 16, lr.getCentreY() - lvv * lr.getHeight() * 0.38f - 4, 8, 8);
-        g.setFont(caps(9.0f)); g.setColour(dim); g.drawText("RATE", 886, 156, 60, 12, Justification::centredLeft); g.drawText("SHAPE", 1024, 156, 60, 12, Justification::centredLeft);
-        g.setFont(sansFont(11.0f)); g.setColour(depth > 0.001f ? lav : dim); g.drawFittedText(depth > 0.001f ? String("moves the CUTOFF of every note") : String("turn DEPTH up to move the filter"), 970, 214, 186, 40, Justification::centredLeft, 2); }
-    section({ 874, 282, 294, 200 }, "VOICE", keysOn ? "keys = real notes" : "");
-    section({ 874, 492, 294, 140 }, "OUTPUT");
-    section({ 874, 642, 294, 140 }, String(CharPointer_UTF8("EXPORT \xc2\xb7 RATE")));
-    g.setFont(sansFont(10.0f)); g.setColour(dim); g.drawText("drag into Ableton", 886, 652, 270, 12, Justification::centredRight);
+        g.setFont(sansFont(9.5f)); g.setColour(depth > 0.001f ? lav : dim); g.drawText(depth > 0.001f ? String(CharPointer_UTF8("\xe2\x86\x92 CUTOFF of every note")) : String("DEPTH 0 = off"), 886, 80, 272, 18, Justification::centredRight); }
+    section({ 874, 200, 294, 312 }, String(CharPointer_UTF8("FX \xc2\xb7 LIVE")), "automate anything");
+    {   for (int m = 0; m < 6; ++m) { const String sm = fxSummary(m); if (fxRow[(size_t) m].getProperties()["summary"].toString() != sm) { fxRow[(size_t) m].getProperties().set("summary", sm); fxRow[(size_t) m].repaint(); } }
+        g.setColour(line); g.fillRect(886.0f, 388.0f, 270.0f, 1.0f);
+        g.setFont(caps(10.0f)); g.setColour(gold); g.drawText(fxMods[(size_t) fxSel].name, 886, 394, 160, 18, Justification::centredLeft);
+        const bool on = fxSel == 5 || proc.apvts.getRawParameterValue(fxMods[(size_t) fxSel].onId)->load() > 0.5f;
+        g.setFont(sansFont(9.5f)); g.setColour(on ? lav : dim); g.drawText(on ? String("ON") : String("OFF - click the lamp"), 952, 394, 96, 18, Justification::centredLeft); }
+    section({ 874, 522, 294, 150 }, "VOICE", keysOn ? "keys = real notes" : "");
+    section({ 874, 682, 294, 100 }, "EXPORT", "drag into Ableton");
     // pads bar
     g.setColour(panelC); g.fillRoundedRectangle(12, 792, 1156, 64, 12); g.setColour(line); g.drawRoundedRectangle(12, 792, 1156, 64, 12, 1);
 }
 
+void Panel::updateShapedWave() {   // run the rendered sound through this note's chain (amp A/D/S, drive, filter + envelope, TONE) - what the knobs do, drawn
+    auto m = proc.mainCopy(); if (!m || m->size() < 64 || waveMax.empty()) { shapedMax.clear(); shapedMin.clear(); return; }
+    auto v = [this](const char* id) { return (double) proc.apvts.getRawParameterValue(id)->load(); };
+    const auto cp = proc.chainParams();
+    String key; key << String::toHexString((pointer_sized_int) m.get());
+    for (const char* id : { "ftype", "cutoff", "res", "drive", "envamt", "fatk", "envdecay", "fsus", "frel", "fkey", "fvel", "katk", "kdec", "ksus", "tone" }) key << " " << String(v(id), 4);
+    const double now = Time::getMillisecondCounterHiRes();
+    if (key == shapedKey || now - shapedAt < 120) return;
+    shapedKey = key; shapedAt = now;
+    const size_t n = m->size(); const size_t k = std::max<size_t>(1, n / 220000);            // long sounds: every k-th sample (a picture, not audio)
+    const double sr = (proc.getSampleRate() > 8000 ? proc.getSampleRate() : 44100.0) / (double) k;
+    shamanfx::VoiceChain ch; ch.prepare(sr); ch.noteOn(proc.rootMidi(), 1.0, cp);
+    const double atk = 1.0 / (std::max(0.001, v("katk")) * sr), dec = std::exp(-4.6 / (std::max(0.01, v("kdec")) * sr)), sus = v("ksus");
+    const double tfc = 300.0 * std::pow(18000.0 / 300.0, v("tone")), tg = std::tan(MathConstants<double>::pi * std::min(tfc, sr * 0.45) / sr), ta = tg / (1 + tg);
+    double adsr = 0, tl = 0, tr = 0; int st = 0; const int cols = (int) waveMax.size(); shapedMin.assign((size_t) cols, 0); shapedMax.assign((size_t) cols, 0);
+    for (size_t i = 0; i < n; i += k) {
+        float l = m->L[i], r = m->R[i];
+        if (st == 0) { adsr += atk; if (adsr >= 1) { adsr = 1; st = 1; } } else adsr = sus + (adsr - sus) * dec;
+        ch.process(l, r, cp, 0.0);
+        tl += (l - tl) * ta; tr += (r - tr) * ta;                                                  // TONE (one-pole picture of the live tone control)
+        const float y = (float) (0.5 * (tl + tr) * adsr); const size_t c = std::min<size_t>((size_t) cols - 1, i * (size_t) cols / n);
+        shapedMin[c] = jmin(shapedMin[c], y); shapedMax[c] = jmax(shapedMax[c], y); }
+    repaint(334, 104, 518, 92);
+}
 void Panel::timerCallback() {
+    updateShapedWave();
     bool padsChanged = false;
     for (auto& f : proc.padFlash) if (f.load() > 0) { f--; padsChanged = true; }
     if (proc.mainFlash.load() > 0) proc.mainFlash--;

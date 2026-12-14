@@ -22,7 +22,8 @@ struct VoiceChainParams {
     double fA = 0.005, fD = 0.4, fS = 0.0, fR = 0.4;   // filter envelope (s, s, level, s)
     double keytrack = 0.0;     // 0..1 (1 = cutoff follows the keys exactly)
     double velFilt = 0.0;      // 0..1: how much a soft hit shrinks the envelope
-    bool open() const { return (type == 0 || type == 1 || type == 5) && cutoff >= 15900 && res < 1e-4 && std::fabs(envAmt) < 1e-4 && drive < 0.05; }
+    // open = the sound exactly as rendered: a low-pass all the way up, or (2.10.1) a high-pass all the way down
+    bool open() const { return (((type == 0 || type == 1 || type == 5) && cutoff >= 15900) || (type == 3 && cutoff <= 41)) && res < 1e-4 && std::fabs(envAmt) < 1e-4 && drive < 0.05; }
 };
 
 class VoiceChain {
