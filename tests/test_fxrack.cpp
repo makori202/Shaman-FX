@@ -89,6 +89,16 @@ int main() {
         FxRack fx; fx.prepare(SR); FxParams p; p.dlyOn = true; p.dlyTime = 3; p.dlyFb = 0.3; p.dlyMix = 1; double echo = 0;
         for (int i = 0; i < 26000; ++i) { float l = i == 0 ? 1.0f : 0.0f, r = l; fx.process(l, r, p, -1, 120); if (i > 23000) echo = std::max(echo, (double) std::fabs(l)); }
         CHECK(echo > 0.9, "a fresh rack with DELAY on (DRAG WAV) echoes the very first hit (%.2f)", echo); }
+    {   // 2.13 DUCK SIDECHAIN: follows the real kick; nothing on the sidechain for 2 s -> back to the beat
+        FxRack fx; fx.prepare(SR); FxParams p; p.duckOn = true; p.duckSc = true; p.duckDepth = 1; p.duckRel = 0.2;
+        double onKick = 1, between = 0, fallback = 1;
+        for (int i = 0; i < (int) (SR * 6); ++i) { const double t = i / SR;
+            const double kick = t < 3 ? (std::fmod(t, 0.5) < 0.08 ? 0.8 : 0.0) : 0.0;          // a kick every 0.5 s (NOT on the 120 bpm beat grid used below: offset)
+            float l = 0.5f, r = 0.5f; fx.process(l, r, p, i / SR * 2 + 0.25, 120, kick);
+            if (t > 1 && t < 3) { const double ph = std::fmod(t, 0.5); if (ph > 0.02 && ph < 0.06) onKick = std::min(onKick, (double) l / 0.5); if (ph > 0.45) between = std::max(between, (double) l / 0.5); }
+            if (t > 5.2) { const double f = std::fmod(i / SR * 2 + 0.25, 1.0); if (f > 0.005 && f < 0.02) fallback = std::min(fallback, (double) l / 0.5); } }
+        CHECK(onKick < 0.1 && between > 0.85 && fallback < 0.3, "DUCK SIDECHAIN: on the kick %.0f dB, between kicks %.1f dB, sidechain silent 2 s -> ducks on the beat again (%.0f dB)",
+              20 * std::log10(onKick + 1e-9), 20 * std::log10(between), 20 * std::log10(fallback + 1e-9)); }
     {   // RISE: waits for the bar, pitches every repeat higher, ends exactly on the bar line, then the sound is untouched again
         FxRack fx; fx.prepare(SR); FxParams p; p.riseBars = 2; p.risePitch = 12; const double bpm = 120, bps = bpm / 60 / SR;
         std::vector<float> y; std::vector<double> prog; bool before = true, after = true;

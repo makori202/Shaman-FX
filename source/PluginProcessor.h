@@ -15,6 +15,7 @@
 class ShamanFXProcessor : public juce::AudioProcessor,
                           private juce::AudioProcessorValueTreeState::Listener,
                           private juce::AsyncUpdater,
+                          private juce::Timer,
                           private juce::Thread {
 public:
     using Buffer = std::shared_ptr<const shamanfx::Stereo>;
@@ -86,6 +87,23 @@ private:
     void parameterChanged(const juce::String& id, float) override;
     void handleAsyncUpdate() override;
     void run() override;                              // render thread
+    // 2.13: buffers are never freed on the audio thread. The audio thread hands a buffer it lets go of to this queue (a move, no
+    // freeing); a timer on the message thread frees them. A long riser is several MB - freeing it mid-block could click.
+    struct Retire { std::array<std::shared_ptr<const void>, 1024> slot; std::atomic<uint32_t> w { 0 }, r { 0 }; } retireQ;
+    template <class T> void retire(std::shared_ptr<T>& p) {
+        if (!p) return;
+        if (p.use_count() > 1) { p.reset(); return; }                                     // someone else still holds it: no free here
+        const uint32_t w = retireQ.w.load(std::memory_order_relaxed);
+        if (w - retireQ.r.load(std::memory_order_acquire) < retireQ.slot.size()) { retireQ.slot[w % retireQ.slot.size()] = std::shared_ptr<const void>(std::move(p)); retireQ.w.store(w + 1, std::memory_order_release); }
+        else p.reset(); }
+    void drainRetired() { uint32_t r = retireQ.r.load(std::memory_order_relaxed); const uint32_t w = retireQ.w.load(std::memory_order_acquire);
+        while (r != w) { retireQ.slot[r % retireQ.slot.size()].reset(); ++r; } retireQ.r.store(r, std::memory_order_release); }
+    void timerCallback() override { drainRetired();
+        for (int k = 0; k < 8; ++k) { const float v = macroCc[(size_t) k].exchange(-1.0f);          // 2.13: a MiniLab knob moved -> the macro parameter (Ableton sees it)
+            if (v >= 0) if (auto* q = apvts.getParameter("macro" + juce::String(k + 1))) { q->beginChangeGesture(); q->setValueNotifyingHost(v); q->endChangeGesture(); } } }
+    std::array<std::atomic<float>, 8> macroCc;        // 2.13: latest MiniLab CC per macro (-1 = none), written by the audio thread
+    std::vector<float> scLevel;                       // 2.13: sidechain level per sample of the current block
+    std::array<double, 128> noteStartPpq {};          // 2.13: where each note really started (survives note-off / stop: Ableton sends note-off when you stop or jump)
     void requestRender() { renderVersion++; notify(); }
     void saveGlobalLists(); void loadGlobalLists();
     shamanfx::SoundParams padSound(int pad) const;

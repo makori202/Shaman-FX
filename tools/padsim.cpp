@@ -90,20 +90,24 @@ int main(int argc, char** argv) {
         auto corrAt = [&](const std::vector<float>& rec, double recFrom, double srcFrom, double len) { double xy = 0, xx = 0, yy = 0;
             for (size_t k = 0; k < (size_t) (len * sr); ++k) { const size_t a = (size_t) (recFrom * sr) + k, b = (size_t) (srcFrom * sr) + k; if (a >= rec.size() || b >= key->size()) break;
                 const double x = rec[a], y = 0.5 * (key->L[b] + key->R[b]); xy += x * y; xx += x * x; yy += y * y; } return xy / std::sqrt(xx * yy + 1e-30); };
-        {   // playback starts at bar 9 of the riser: Ableton sends the note right then
-            head.ppq = 32; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(1.5, &rec);
+        {   // 2.13: the clip sits OFF the 16-bar grid (starts at bar 3). Played once from its start, stopped, then started at its bar 9:
+            // Ableton sends the note right then - the riser carries on from its own bar 9 (the start was remembered, it survives the stop)
+            head.ppq = 8; head.playing = true; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(0.5, nullptr);
+            midi.addEvent(MidiMessage::noteOff(1, root), 0); roll(0.1, nullptr); head.playing = false; roll(0.3, nullptr);
+            head.ppq = 8 + 32; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(1.5, &rec);
             const double cMid = corrAt(rec, 0.3, 8 * bar + 0.3, 1.0), cStart = corrAt(rec, 0.3, 0.3, 1.0);
-            check(key != nullptr && cMid > 0.9 && cMid > cStart + 0.2, "PLAY from bar 9 of a 16-bar riser: the sound starts at its bar 9 (match " + String(cMid, 2) + "), not its beginning (" + String(cStart, 2) + ")");
-            // the clip ends -> the riser ends with it (release), it does not play on
+            check(key != nullptr && cMid > 0.9 && cMid > cStart + 0.2, "clip at bar 3 (off the grid), PLAY from its bar 9 after a stop: the riser carries on from its bar 9 (match " + String(cMid, 2) + "), not its beginning (" + String(cStart, 2) + ")");
             midi.addEvent(MidiMessage::noteOff(1, root), 0); std::vector<float> after; roll(2.0, &after); double e = 0, e0 = 0;
             for (size_t k = 0; k < (size_t) (0.2 * sr); ++k) e0 += (double) rec[rec.size() - 1 - k] * rec[rec.size() - 1 - k];
             for (size_t k = (size_t) (1.2 * sr); k < after.size(); ++k) e += (double) after[k] * after[k];
             check(10 * std::log10((e / (after.size() - 1.2 * sr) + 1e-30) / (e0 / (0.2 * sr) + 1e-30)) < -60, "note-off: the riser stops (1.2 s later it is silent), it no longer plays on after the clip");
             head.playing = false; roll(0.3, nullptr); }
-        {   // started on its own first bar: plays from the beginning as always
-            head.ppq = 48 * 4; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(1.0, &rec);
-            check(corrAt(rec, 0.3, 0.3, 0.6) > 0.9, "PLAY from bar 49 (= the riser's bar 1 on a 16-bar grid): starts at its beginning");
-            midi.addEvent(MidiMessage::noteOff(1, root), 0); roll(0.5, nullptr); head.playing = false; roll(0.3, nullptr); }
+        {   // a note whose start was never heard (started in the middle right away): plays from its beginning, no guessing
+            head.ppq = 200; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root + 2, (uint8) 127), 0); roll(1.0, &rec);
+            auto key2 = p.hitCopy(root + 2); double xy = 0, xx = 0, yy = 0;
+            for (size_t k = (size_t) (0.3 * sr); k < (size_t) (0.9 * sr) && key2 && k < key2->size(); ++k) { const double x = rec[k], y = 0.5 * (key2->L[k] + key2->R[k]); xy += x * y; xx += x * x; yy += y * y; }
+            check(key2 != nullptr && xy / std::sqrt(xx * yy + 1e-30) > 0.8, "a note whose start was never heard: plays from its beginning (match " + String(xy / std::sqrt(xx * yy + 1e-30), 2) + ")");
+            midi.addEvent(MidiMessage::noteOff(1, root + 2), 0); roll(0.5, nullptr); head.playing = false; roll(0.3, nullptr); }
         {   // held for the whole length: plays once, no second start
             head.ppq = 0; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(16 * bar + 2.0, &rec);
             double e = 0; for (size_t k = (size_t) ((16 * bar + 1.0) * sr); k < rec.size(); ++k) e += (double) rec[k] * rec[k];
@@ -117,12 +121,30 @@ int main(int argc, char** argv) {
             const double bars = r->lengthInSamples / r->sampleRate / (240.0 / p.bpm()); AudioBuffer<float> x(2, (int) r->lengthInSamples); r->read(&x, 0, (int) r->lengthInSamples, 0, true, true);
             const int b4 = (int) (4 * 240.0 / p.bpm() * r->sampleRate); const float after4 = x.getMagnitude(0, b4, std::min(4000, x.getNumSamples() - b4));
             const float lastBit = x.getMagnitude(0, x.getNumSamples() - 2000, 2000), peak = x.getMagnitude(0, 0, x.getNumSamples());
+            const int acid = r->metadataValues.getValue(WavAudioFormat::acidBeats, "0").getIntValue();
+            check(acid == (int) std::lround(bars * 4), "DRAG WAV with a tail: the file says " + String(acid) + " beats inside (= its " + String(bars, 2) + " bars) - Ableton keeps its tempo");
             check(bars > 4.5 && std::abs(bars - std::round(bars)) < 0.01 && after4 > peak * 0.01f && lastBit < peak * 0.01f,
                   "DRAG WAV 4 bars + DELAY: file is " + String(bars, 2) + " bars (whole bars), the echoes go on past bar 4 (" + String(Decibels::gainToDecibels(after4 / peak), 0) + " dB), end faded (" + String(Decibels::gainToDecibels(lastBit / peak + 1e-9f), 0) + " dB) - " + f.getFileName());
             set("fxdly_on", 0); runFor(0.1, nullptr);
             auto f2 = p.renderToWavFile(); std::unique_ptr<AudioFormatReader> r2(wf.createReaderFor(f2.createInputStream().release(), true));
             check(std::abs(r2->lengthInSamples / r2->sampleRate / (240.0 / p.bpm()) - 4) < 0.01, "DRAG WAV without FX: exactly 4 bars as before"); }
         printf(fails ? "%d DRAG CHECK(S) FAILED\n" : "ALL DRAG CHECKS PASSED\n", fails); return fails ? 1 : 0; }
+    if (argc > 1 && String(argv[1]) == "macros") {   // 2.13: a macro at 0 changes nothing; turned up it moves the sound
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        p.selectPreset(find("Sitar Soft")); for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; }
+        set("cutoff", 600.0f); runFor(0.3, nullptr);
+        auto cen = [&](const std::vector<float>& x) { double hi = 0, all = 0, prev = 0; for (float y : x) { const double d = y - prev; prev = y; hi += d * d; all += (double) y * y; } return hi / (all + 1e-30); };   // slope energy / energy = brightness
+        auto play = [&] { std::vector<float> r; p.preview(); runFor(1.5, &r); p.stopAll(); runFor(1.0, nullptr); return r; };
+        auto a = play(); set("macro1", 1.0f); runFor(0.2, nullptr); auto b = play(); set("macro1", 0.0f); runFor(0.2, nullptr); auto c = play();
+        check(cen(b) > cen(a) * 2, "MACRO 1 FILTER up opens a 600 Hz filter: brightness x" + String(cen(b) / cen(a), 1));
+        double d = 0, e = 0; for (size_t k = 0; k < std::min(a.size(), c.size()); ++k) { d += (double) (a[k] - c[k]) * (a[k] - c[k]); e += (double) a[k] * a[k]; }
+        check(d / (e + 1e-30) < 1e-6, "MACRO 1 back at 0: the sound is exactly as before (difference " + String(10 * std::log10(d / (e + 1e-30) + 1e-30), 0) + " dB)");
+        set("macro5", 1.0f); runFor(0.2, nullptr); std::vector<float> w; p.preview(); runFor(1.5, nullptr); p.stopAll(); runFor(1.5, &w); set("macro5", 0.0f);
+        double tail = 0; for (size_t k = (size_t) (0.5 * sr); k < w.size(); ++k) tail += (double) w[k] * w[k];
+        check(tail > 1e-4, "MACRO 5 SPACE switches the reverb on: a tail after STOP (" + String(10 * std::log10(tail + 1e-30), 1) + " dB)");
+        printf(fails ? "%d MACRO CHECK(S) FAILED\n" : "ALL MACRO CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "rise") {    // 2.12 RISE in the plugin: the GO button and the automatable "FX Rise Go"
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };

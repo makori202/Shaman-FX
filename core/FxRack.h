@@ -12,7 +12,8 @@
 //          step back while the sound plays and bloom in the gaps), MIX.
 //  - REVERB: 8-line FDN. 2.12: PRE-DELAY, LOW CUT on what goes in (no mud), 4 diffusion all-passes before the network (smooth attack,
 //          no flutter) and slowly modulated lines (no metallic ring). SIZE, DAMP, MIX, FREEZE.
-//  - DUCK: kick-synced volume dip on every beat (DEPTH, RELEASE as a part of the beat).
+//  - DUCK: kick-synced volume dip on every beat (DEPTH, RELEASE as a part of the beat). 2.13: SIDECHAIN = follows the real kick
+//          coming into the plugin's sidechain input instead (falls back to the beat when nothing arrives there for 2 seconds).
 // 2.12: switching a module on / off never clicks (15 ms ramps), and DELAY / REVERB tails ring out when switched off - like a send.
 // JUCE-free so it is unit-tested in CI (tests/test_fxrack.cpp).
 #pragma once
@@ -30,6 +31,7 @@ struct FxParams {
     bool dlyOn = false; int dlyTime = 3; double dlyFb = 0.45, dlyTone = 0.5, dlyMix = 0.3, dlyDuck = 0;  // tone 0 dark .. 0.5 neutral .. 1 thin
     bool revOn = false; double revSize = 0.6, revDamp = 0.4, revMix = 0.25, revPre = 20, revLowCut = 200; bool revFreeze = false;   // pre ms, low cut Hz
     bool duckOn = false; double duckDepth = 0.6, duckRel = 0.5;                                          // depth 0..1 (-0..-24 dB), release 0..1 of a beat
+    bool duckSc = false;                                                                                 // 2.13: DUCK follows the sidechain (the real kick)
     int riseBars = 8; double risePitch = 12;                                                             // RISE: length, semitones at the end
     bool anyOn() const { return drvOn || phaOn || dlyOn || revOn || duckOn; }
 };
@@ -90,7 +92,8 @@ public:
     double riseProgress() const { return riseState == 0 ? -1.0 : riseState == 1 ? -0.5 : riseU; }
 
     // beatPos: position in beats (host transport) or < 0 when stopped (the rack then runs its own clock at bpm)
-    void process(float& l, float& r, const FxParams& p, double beatPos, double bpm) {
+    // scLevel: the sidechain's level at this sample (|L| / |R| peak), or < 0 when the plugin has no sidechain input
+    void process(float& l, float& r, const FxParams& p, double beatPos, double bpm, double scLevel = -1.0) {
         if (fresh) { eDrv = p.drvOn; ePha = p.phaOn; eDly = p.dlyOn; eRev = p.revOn; eDuck = p.duckOn; }   // a fresh rack (DRAG WAV, first block): what is on IS on - no fade-in eating the first hit
         const bool rising = riseState != 0 || riseMix > 0 || riseCmd == 1;
         const bool busy = p.anyOn() || eDrv + ePha + eDly + eRev + eDuck > 0 || dlyTail > 0 || revTail > 0;
@@ -107,7 +110,7 @@ public:
         if (ePha > 0) { double a = L, b = R; phaser(a, b, p, beatPos); L += (a - L) * ePha; R += (b - R) * ePha; }
         if (eDly > 0 || dlyTail > 0) delay(L, R, p);
         if (eRev > 0 || revTail > 0) reverb(L, R, p);
-        if (eDuck > 0) { double a = L, b = R; duck(a, b, p, beatPos); L += (a - L) * eDuck; R += (b - R) * eDuck; }
+        if (eDuck > 0) { double a = L, b = R; duck(a, b, p, beatPos, scLevel); L += (a - L) * eDuck; R += (b - R) * eDuck; }
         l = (float) L; r = (float) R;
     }
 
@@ -270,11 +273,19 @@ private:
                                          for (auto& a : apS) std::fill(a.begin(), a.end(), 0.0f); for (auto& c : pre) std::fill(c.begin(), c.end(), 0.0f); hp = {}; }
     }
     // ---- DUCK (kick-synced)
-    double duckG = 1;
-    void duck(double& L, double& R, const FxParams& p, double beat) {
-        const double f = beat - std::floor(beat), rel = std::max(0.05, p.duckRel);   // 0 at every beat (the kick)
+    double duckG = 1, scEnv = 0; uint64_t scQuiet = ~0ull >> 1;
+    void duck(double& L, double& R, const FxParams& p, double beat, double scLevel) {
         const double depth = std::pow(10.0, -24.0 * sDuck / 20);
-        const double target = f < rel ? depth + (1 - depth) * std::pow(f / rel, 1.6) : 1.0;
+        if (scLevel > 1e-4) scQuiet = 0; else if (scQuiet < (1ull << 62)) ++scQuiet;
+        double target;
+        if (p.duckSc && scLevel >= 0 && (double) scQuiet < 2.0 * sr) {               // SIDECHAIN: the real kick (0.5 ms in, RELEASE 30-430 ms out)
+            const double rel = 0.03 + 0.4 * std::clamp(p.duckRel, 0.0, 1.0);
+            scEnv += (scLevel - scEnv) * (scLevel > scEnv ? 1 - std::exp(-1 / (0.0005 * sr)) : 1 - std::exp(-1 / (rel * sr)));
+            const double trig = std::clamp((scEnv - 0.05) / 0.25, 0.0, 1.0);       // under -26 dBFS: nothing; a kick at -10 dBFS or more = full depth
+            target = std::pow(depth, trig);
+        } else {
+            const double f = beat - std::floor(beat), rel = std::max(0.05, p.duckRel);   // 0 at every beat (the kick)
+            target = f < rel ? depth + (1 - depth) * std::pow(f / rel, 1.6) : 1.0; }
         duckG += (target - duckG) * (target < duckG ? 0.25 : 0.02);                  // 2-3 ms dip, smooth recovery
         L *= duckG; R *= duckG;
     }

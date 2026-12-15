@@ -52,3 +52,10 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.13.0
+- New sound engine (PsyGen upgrade: category-aware PSYCH layer without pitch wobble on organic sounds, PolyBLEP pulses, cleaner internal reverb, softer plucks/pads). Golden fingerprints regenerated on purpose; all 2,734 presets swept (no NaN, silence, clipping, DC, cut edges).
+- 8 MACROS (MiniLab mkII knobs 2-8 + 10, CC 74 71 76 77 93 73 75 18); a macro at 0 changes nothing.
+- DUCK SIDECHAIN (optional stereo sidechain input; falls back to the beat after 2 s of silence).
+- Mid-note playback remembers each note's real start (survives stop / jump) instead of guessing from the grid.
+- DRAG WAV acid metadata includes tail bars; Catmull-Rom key interpolation; TONE high shelf at 6.5 kHz; buffers retired off the audio thread; per-window editor state.
+

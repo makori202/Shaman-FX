@@ -84,9 +84,11 @@ private:
     void drawBackground(juce::Graphics&);
     // live FX rack: 7 rows (2.12: RISE DRIVE PHASER DELAY REVERB DUCK OUTPUT), the selected one's controls below
     struct FxModule { juce::String name, onId; std::vector<juce::Component*> controls; };
-    std::vector<FxModule> fxMods; int fxSel = 3;
+    std::vector<FxModule> fxMods; int fxSel = 3; float lastRiseView = -1; bool lastHasNotes = false;
     static constexpr int numFx = 7;
-    std::array<juce::TextButton, numFx> fxRow, fxPower; juce::TextButton fxFreeze { "FREEZE" }, riseGo { "RISE" };
+    std::array<juce::TextButton, numFx> fxRow, fxPower; juce::TextButton fxFreeze { "FREEZE" }, riseGo { "RISE" }, fxDuckSc { "SIDECHAIN" };
+    // 2.13: MACROS - 8 knobs (MiniLab mkII knobs 2-8 and 10) shown in place of the pads row
+    juce::TextButton macrosBtn { "MACROS" }; std::vector<std::unique_ptr<Knob>> macroKnobs; bool showMacros = false; void setMacrosShown(bool on);
     std::vector<std::unique_ptr<Knob>> fxKnobs; juce::ComboBox fxDrvType, fxPhaRate, fxDlyTime, fxRiseLen;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> fxBtnAtt;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment>> fxBoxAtt;

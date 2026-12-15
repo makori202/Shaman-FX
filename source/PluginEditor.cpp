@@ -343,6 +343,13 @@ Panel::Panel(ShamanFXProcessor& p)
     for (int i = 0; i < ShamanFXProcessor::numPads; ++i) {
         pads.push_back(std::make_unique<Pad>(p, i)); pads.back()->assignMode = [this] { return assign.getToggleState(); }; addAndMakeVisible(*pads.back());
     }
+    {   // 2.13 MACROS: 8 knobs on the MiniLab (knobs 2-8 and 10 send CC 74 71 76 77 93 73 75 18); 0 = the sound as it is
+        static const char* names[8] = { "FILTER", "RESONANCE", "MOTION", "DRIVE", "SPACE", "DELAY", "WIDTH", "PHASER" };
+        static const char* knobsOn[8] = { "2", "3", "4", "5", "6", "7", "8", "10" };
+        for (int m = 0; m < 8; ++m) { macroKnobs.push_back(std::make_unique<Knob>(p.apvts, "macro" + String(m + 1), names[m], 36)); addChildComponent(*macroKnobs.back());
+            macroKnobs.back()->slider.setTooltip(String("MACRO ") + String(m + 1) + " - MiniLab knob " + knobsOn[m]); }
+        macrosBtn.setClickingTogglesState(true); addAndMakeVisible(macrosBtn); macrosBtn.onClick = [this] { setMacrosShown(macrosBtn.getToggleState()); };
+        macrosBtn.setTooltip("MACROS: 8 knobs that push several things at once (MiniLab knobs 2-8 and 10). Each at 0 = the sound unchanged"); }
     for (int t = 0; t < 6; ++t) { auto& b = ftBtn[(size_t) t]; b.setButtonText(shamanfx::filterTypeName(t)); b.setClickingTogglesState(false); addAndMakeVisible(b);
         b.onClick = [this, t] { if (auto* q = proc.apvts.getParameter("ftype")) q->setValueNotifyingHost(q->convertTo0to1((float) t)); for (int k = 0; k < 6; ++k) ftBtn[(size_t) k].setToggleState(k == t, dontSendNotification); repaint(); }; }
     ftypeBox.setVisible(false);
@@ -357,6 +364,8 @@ Panel::Panel(ShamanFXProcessor& p)
         for (auto* b : { &fxDrvType, &fxPhaRate, &fxDlyTime, &fxRiseLen }) addChildComponent(b);
         fxFreeze.setClickingTogglesState(true); fxBtnAtt.push_back(std::make_unique<BA2>(proc.apvts, "fxrev_freeze", fxFreeze)); addChildComponent(fxFreeze);
         fxFreeze.setTooltip("FREEZE: hold the reverb wash forever (no new sound goes in) - great under a break");
+        fxDuckSc.setClickingTogglesState(true); fxBtnAtt.push_back(std::make_unique<BA2>(proc.apvts, "fxduck_sc", fxDuckSc)); addChildComponent(fxDuckSc);
+        fxDuckSc.setTooltip("SIDECHAIN: DUCK follows the real kick. In Ableton: open the plugin's Sidechain section and pick the kick track. Nothing arriving there = back to the beat");
         riseGo.getProperties().set("primary", true); riseGo.setColour(TextButton::textColourOffId, Colour(0xff1a0d02)); addChildComponent(riseGo);
         riseGo.onClick = [this] { proc.riseClick = 1; };
         riseGo.setTooltip("RISE: the playing sound becomes an accelerating glitch riser that ends on the bar line (click again = stop). "
@@ -366,7 +375,7 @@ Panel::Panel(ShamanFXProcessor& p)
                    { "PHASER", "fxpha_on", { &fxPhaRate, knob("fxpha_center", "CENTER"), knob("fxpha_depth", "DEPTH"), knob("fxpha_fb", "FEEDBACK"), knob("fxpha_mix", "MIX") } },
                    { "DELAY", "fxdly_on", { &fxDlyTime, knob("fxdly_fb", "FEEDBACK"), knob("fxdly_tone", "TONE"), knob("fxdly_duck", "DUCK"), knob("fxdly_mix", "MIX") } },
                    { "REVERB", "fxrev_on", { &fxFreeze, knob("fxrev_size", "SIZE"), knob("fxrev_pre", "PRE-DELAY"), knob("fxrev_lowcut", "LOW CUT"), knob("fxrev_damp", "DAMP"), knob("fxrev_mix", "MIX") } },
-                   { "DUCK", "fxduck_on", { knob("fxduck_depth", "DEPTH"), knob("fxduck_rel", "RELEASE") } },
+                   { "DUCK", "fxduck_on", { &fxDuckSc, knob("fxduck_depth", "DEPTH"), knob("fxduck_rel", "RELEASE") } },
                    { "OUTPUT", "", { &width } } };   // 2.12.1: VOLUME lives in the header now (always in reach)
         for (int m = 0; m < numFx; ++m) { auto& r = fxRow[(size_t) m]; r.setButtonText(fxMods[(size_t) m].name); r.getProperties().set("row", true); addAndMakeVisible(r);
             r.onClick = [this, m] { selectFx(m); };
@@ -388,6 +397,9 @@ Panel::~Panel() { setLookAndFeel(nullptr); categoryList.setModel(nullptr); famil
 
 // v3.0 layout "C2" (Serum-style sections side by side, the ape behind):
 // header 0-64 | BROWSER 12-312 x 76-782 | SOURCE / FILTER / ENVELOPES 322-864 | MOTION / VOICE / OUTPUT / EXPORT 874-1168 | pads + play 12-1168 x 792-856
+void Panel::setMacrosShown(bool on) {   // 2.13: the macro knobs take the pads' row
+    showMacros = on; for (auto& k : macroKnobs) k->setVisible(on); for (auto& pd : pads) pd->setVisible(!on); repaint(0, 780, 920, 88); }
+
 void Panel::selectFx(int m) {
     fxSel = m; for (int k = 0; k < (int) fxMods.size(); ++k) { for (auto* c : fxMods[(size_t) k].controls) c->setVisible(k == m); fxRow[(size_t) k].setToggleState(k == m, dontSendNotification); }
     // lay out the selected module's controls: a selector (if any) on the right of the title, knobs in a row (2.12: up to 5)
@@ -445,8 +457,10 @@ void Panel::resized() {
 
 
     // EXPORT 874..1168 x 682..782
-    drag.setBounds(884, 744, 92, 32); dragMidi.setBounds(980, 744, 92, 32); assign.setBounds(1076, 744, 84, 32); assign.setButtonText("TO PAD");   // EXPORT 874..1168 x 718..782 assign.setButtonText("TO PAD");
+    drag.setBounds(884, 744, 92, 32); dragMidi.setBounds(980, 744, 92, 32); assign.setBounds(1076, 744, 84, 32); assign.setButtonText("TO PAD");   // EXPORT 874..1168 x 718..782
     fav.setVisible(false); nope.setVisible(false);   // rating = the heart / X in the browser rows
+    macrosBtn.setBounds(608, 24, 92, 26);
+    for (int i = 0; i < (int) macroKnobs.size(); ++i) macroKnobs[(size_t) i]->setBounds(20 + i * 112, 790, 108, 72);   // 2.13: in place of the pads
     // pads + play 12..1168 x 792..856
     for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(20 + i * 112, 798, 108, 52);
     play.setBounds(928, 802, 128, 44); stop.setBounds(1062, 802, 98, 44);
@@ -624,14 +638,14 @@ void Panel::timerCallback() {
     updateShapedWave();
     {   const float rv = proc.riseView.load(); const String t = rv > -0.9f ? String(CharPointer_UTF8("STOP \xe2\x96\xa0")) : String(CharPointer_UTF8("RISE \xe2\x96\xb2"));
         if (riseGo.getButtonText() != t) riseGo.setButtonText(t);
-        static float lastRv = -1; if (std::abs(rv - lastRv) > 0.004f || (rv < -0.9f) != (lastRv < -0.9f)) { lastRv = rv; repaint(874, 260, 294, 290); } }
+        if (std::abs(rv - lastRiseView) > 0.004f || (rv < -0.9f) != (lastRiseView < -0.9f)) { lastRiseView = rv; repaint(874, 260, 294, 290); } }   // 2.13: per window (was static: two SHAMAN FX windows shared it)
     bool padsChanged = false;
     for (auto& f : proc.padFlash) if (f.load() > 0) { f--; padsChanged = true; }
     if (proc.mainFlash.load() > 0) proc.mainFlash--;
     if (padsChanged) for (auto& pd : pads) pd->repaint();
     play.setToggleState(proc.mainFlash.load() > 0, dontSendNotification);
     newNotes.setEnabled(proc.hasPattern.load()); newNotes.setAlpha(proc.hasPattern.load() ? 1.0f : 0.35f);
-    { static bool lastNotes = false; bool hn = proc.hasNotes.load(); if (hn != lastNotes) { lastNotes = hn; dragMidi.repaint(); } }
+    { bool hn = proc.hasNotes.load(); if (hn != lastHasNotes) { lastHasNotes = hn; dragMidi.repaint(); } }   // 2.13: per window
     if (proc.currentPreset() != shownPreset) {        // preset changed from Ableton (automation / mapped MiniLab knob)
         shownPreset = proc.currentPreset(); if (!searching()) setTab(tab == kFav ? kFav : shamanfx::presets()[(size_t) shownPreset].category); else rebuildPresetList();
     }
