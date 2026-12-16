@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "../core/PresetTags.h"
 #include "NativeDrag.h"
 #include "BinaryData.h"
 using namespace juce;
@@ -177,7 +178,7 @@ void DragButton::mouseDrag(const MouseEvent& e) {
 
 // ------------------------------------------------------------------ list models
 static const int kFav = 99, kMine = 98;   // 2.14: MY SOUNDS (your saved sounds) sits at the top of the CATEGORY list
-static const std::vector<int>& catOrder() { static const std::vector<int> o = { kMine, shamanfx::CatEarCandy, shamanfx::CatClassics, shamanfx::CatInstruments, shamanfx::CatVoices, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatAnimals, shamanfx::CatHorror, shamanfx::CatForest,
+static const std::vector<int>& catOrder() { static const std::vector<int> o = { kMine, shamanfx::CatEarCandy, shamanfx::CatClassics, shamanfx::CatInstruments, shamanfx::CatVoices, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatAnimals, shamanfx::CatAnimals2, shamanfx::CatHorror, shamanfx::CatForest,
     shamanfx::CatRain, shamanfx::CatOcean, shamanfx::CatTribal, shamanfx::CatIndia, shamanfx::CatSciFi, shamanfx::CatArps, shamanfx::CatAtmos, shamanfx::CatPerc,
     shamanfx::CatMachines, shamanfx::CatZaps, shamanfx::CatRisers, shamanfx::CatImpacts, shamanfx::CatDowns, kFav }; return o; }
 static void rowBg(Graphics& g, int w, int h, bool sel) {
@@ -236,9 +237,14 @@ std::vector<int> Panel::familiesForTab() const {
     std::vector<int> v;
     if (tab == kFav) { v.push_back(-1); return v; }
     if (tab == kMine) { v.push_back(-2); return v; }
-    for (int f = 0; f < shamanfx::NumFamilies; ++f) if (shamanfx::categoryOf(f) == tab) v.push_back(f);
+    for (int f = 0; f < shamanfx::NumFamilies; ++f) if (shamanfx::categoryOf(f) == tab) {
+        bool any = false; for (int i = 0; i < shamanfx::numPresets() && !any; ++i) if (shamanfx::presets()[(size_t) i].sp.family == f && shows(i)) any = true;   // 2.15: only families with something to show
+        if (any) v.push_back(f); }
     return v;
 }
+bool Panel::shows(int i) const {   // 2.15: hidden (yours), duplicates (hidden unless SHOW HIDDEN), and the ONE-SHOTS filter
+    if ((proc.hidden.count(i) || shamanfx::isDuplicate(i)) && !showHidden.getToggleState()) return false;
+    return !oneShots.getToggleState() || shamanfx::isOneShot(i); }
 bool Panel::matches(int i) const {   // every word of the search must appear in "category family preset"
     const auto& pr = shamanfx::presets()[(size_t) i];
     String hay = (String(shamanfx::categoryName(pr.category)) + " " + pr.name).toLowerCase();
@@ -254,7 +260,7 @@ void Panel::rebuildPresetList(bool keepSelection) {
         syncing = false; presetList.repaint(); categoryList.repaint(); familyList.repaint(); repaint(12, 76, 300, 80); return; }
     for (int i = 0; i < shamanfx::numPresets(); ++i) {
         const auto& pr = shamanfx::presets()[(size_t) i];
-        bool hid = proc.hidden.count(i) > 0; if (hid && !showHidden.getToggleState()) continue;
+        if (!shows(i)) continue;
         if (searching()) { if (matches(i)) visiblePresets.push_back(i); }
         else if (tab == kFav) { if (proc.favourites.count(i)) visiblePresets.push_back(i); }
         else if (pr.sp.family == family) visiblePresets.push_back(i);
@@ -300,7 +306,7 @@ void Panel::step(int dir) {                     // previous / next inside what t
     if (searching()) order = visiblePresets;
     else for (int i = 0; i < shamanfx::numPresets(); ++i) {
         const auto& pr = shamanfx::presets()[(size_t) i];
-        if (proc.hidden.count(i) && !showHidden.getToggleState()) continue;
+        if (!shows(i)) continue;
         if (tab == kFav ? proc.favourites.count(i) > 0 : pr.category == tab) order.push_back(i);
     }
     if (order.empty()) return;
@@ -314,7 +320,7 @@ void Panel::randomPreset() {                    // surprise me: a random sound f
     std::vector<int> pool;
     if (searching()) pool = visiblePresets;
     else for (int i = 0; i < shamanfx::numPresets(); ++i) {
-        if (proc.hidden.count(i)) continue;
+        if (proc.hidden.count(i) || !shows(i)) continue;
         if (tab == kFav ? proc.favourites.count(i) > 0 : shamanfx::presets()[(size_t) i].category == tab) pool.push_back(i);
     }
     if (pool.empty()) return;
@@ -348,7 +354,13 @@ Panel::Panel(ShamanFXProcessor& p)
     search.setFont(sansFont(13.0f)); search.setIndents(8, 5);
     search.onTextChange = [this] { rebuildPresetList(); categoryList.repaint(); familyList.repaint(); };
     search.onEscapeKey = [this] { search.clear(); setTab(tab); };
-    showHidden.setClickingTogglesState(true); showHidden.onClick = [this] { rebuildPresetList(); };
+    showHidden.setClickingTogglesState(true); showHidden.onClick = [this] { setTab(tab); };
+    oneShots.setClickingTogglesState(true); addAndMakeVisible(oneShots);   // 2.15 ONE-SHOTS: only short, separate sounds (for the background of a track)
+    oneShots.setTooltip("ONE-SHOTS: show only sounds that are short separate hits (impacts, zaps, calls, perc...). For any other sound use HIT in SOURCE");
+    oneShots.onClick = [this] { setTab(tab); };
+    hitBox.addItemList({ "HIT OFF", "HIT 1/16", "HIT 1/8", "HIT 1/4", "HIT 1/2 beat", "HIT 1 beat", "HIT 2 beats" }, 1); addAndMakeVisible(hitBox);
+    hitAtt = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment>(p.apvts, "hit", hitBox);
+    hitBox.setTooltip("HIT: turn any sound into a short one-shot - its first event, this long, with its natural tail (PLAY, keys, DRAG WAV and MIDI)");
     assign.setClickingTogglesState(true); assign.onClick = [this] { for (auto& pd : pads) pd->repaint(); };
     prev.onClick = [this] { step(-1); }; next.onClick = [this] { step(1); };
     random.onClick = [this] { randomPreset(); };
@@ -501,7 +513,8 @@ void Panel::resized() {
     int kx = 330; for (auto* k : { &psych, &tone, &space }) { k->setBounds(kx, 206, 76, 100); kx += 78; }
     keyBox.setBounds(572, 216, 62, 24); octBox.setBounds(640, 216, 74, 24); lengthBox.setBounds(720, 216, 70, 24); oneshot.setBounds(796, 216, 58, 24);
     scaleBox.setBounds(572, 252, 110, 24); sub.setBounds(686, 252, 40, 24); loopBtn.setBounds(730, 252, 56, 24); reverse.setBounds(790, 252, 64, 24);
-    newNotes.setBounds(572, 282, 138, 26); newSound.setBounds(716, 282, 138, 26);
+    newNotes.setBounds(572, 282, 92, 26); newSound.setBounds(668, 282, 92, 26); hitBox.setBounds(764, 282, 90, 26);   // 2.15 HIT
+    oneShots.setBounds(150, 80, 92, 20);
     // FILTER 322..864 x 326..540
     for (int t = 0; t < 6; ++t) ftBtn[(size_t) t].setBounds(334 + t * 87, 354, t == 5 ? 83 : 82, 24);
     int fx = 334; for (auto* k : { &cutoff, &res, &drive, &fKey, &fVel }) { k->setBounds(fx, 456, 100, 84); fx += 104; }

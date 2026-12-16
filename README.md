@@ -52,6 +52,12 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.15.0
+- Animals 2 (new category, 67 families x 8 = 536 presets): every animal of Animals rebuilt with a real vocal model (larynx source with jitter / shimmer / subharmonics / chaos through formants set by vocal-tract length; two-voice syrinx for birds; pulse trains for insects and frogs) plus 40 new animals (big cats, bear, deer, elk, farm animals, dog, coyote, fox, cat, gorilla, hippo, sea lion, camel, owls, rooster, goose, duck, crane, cockatoo, toucan, kingfisher, potoo, bittern, nightjar, peepers, tokay, alligator, katydid, bees, humpback, orca, meerkat). The old Animals stay as they are. Research: docs/animals2-research.md.
+- HIT (SOURCE, parameter version 11): any sound as a short one-shot - its first event, 1/16 to 2 beats, with its own tail, -1 dB peak. PLAY, keys, DRAG WAV (short file) and DRAG MIDI (one note) all use it.
+- ONE-SHOTS (browser): shows only natural one-shots (tagged by tools/tagpresets.cpp into core/PresetTags.h). Duplicate families (the second Wolf Pack and Monkey Troop in Animals) are hidden unless SHOW HIDDEN.
+- Golden fingerprints extended to 3,270 presets; the first 2,734 are unchanged.
+
 ## 2.14.3
 - DRAG MIDI of an acid / arp line. PLAY BY KEYS off: the clip is one note for the whole sound (the pattern notes each restarted the whole pattern). PLAY BY KEYS on: the MIDI carries the 303's own articulation (short gates, slides that overlap the next note, accents); acid / arp sounds select LEGATO, where each note cuts the one before and only an overlapping note slides - into the new note's own sound, past its attack, so the line keeps its level (POLY let every note ring under the next one).
 - padsim acidmidi.

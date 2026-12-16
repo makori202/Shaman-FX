@@ -54,6 +54,8 @@ public:
     std::shared_ptr<const shamanfx::Stereo> mainCopy() { std::lock_guard<std::mutex> l(bufLock); return mainBuf; }   // what plays
     std::shared_ptr<const shamanfx::Stereo> viewCopy() { std::lock_guard<std::mutex> l(bufLock); return mainView ? mainView : mainBuf; }   // 2.14 GUI waveform: the whole sound
     static void cropSound(shamanfx::Stereo& s, size_t lenN, double st, double en, bool pad, double sr);
+    static void makeHit(shamanfx::Stereo& s, double hitSec, double sr);   // 2.15 HIT
+    double hitSec() const;
     std::pair<double, double> cropMarks() const;
     shamanfx::VoiceChainParams chainParams() const;   // v2.9 per-voice chain (public: the GUI draws its effect)
     shamanfx::FxParams fxParams() const;               // 2.11 live FX rack

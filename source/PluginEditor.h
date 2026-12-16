@@ -103,6 +103,8 @@ private:
     std::array<juce::TextButton, numFx> fxRow, fxPower; juce::TextButton fxFreeze { "FREEZE" }, riseGo { "RISE" }, fxDuckSc { "SIDECHAIN" }, fxRiseGap { "GAP" };
     // 2.14 MY SOUNDS: SAVE in the header, the list at the top of the CATEGORY column (rows < 0 in visiblePresets = mine[-row-1])
     WaveMarks waveMarks { proc };
+    juce::TextButton oneShots { "ONE-SHOTS" }; juce::ComboBox hitBox; std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> hitAtt;   // 2.15
+    bool shows(int i) const;
     juce::TextButton saveBtn { "SAVE" }; juce::Array<juce::File> mine; std::unique_ptr<juce::AlertWindow> saveWin; void saveMine(); void deleteMine(int i);
     // 2.13: MACROS - 8 knobs (MiniLab mkII knobs 2-8 and 10) shown in place of the pads row
     juce::TextButton macrosBtn { "MACROS" }; std::vector<std::unique_ptr<Knob>> macroKnobs; bool showMacros = false; void setMacrosShown(bool on);

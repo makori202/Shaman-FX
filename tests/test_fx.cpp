@@ -14,7 +14,7 @@ static int fails = 0;
 int main() {
     CHECK(loadSamplesFromDir("resources/samples"), "field recordings missing (run from the repo root)");
     printf("%d presets in %d families\n", numPresets(), (int)NumFamilies);
-    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8 + 50 * 8 + 18 * 8 + 6 * 8 + 37 * 5 + 10 * 8 + 14 * 8 + 27 * 8 + 15 * 8 + 45 * 8 + 43 * 8 + 44 * 8, "preset count %d", numPresets());
+    CHECK(numPresets() == 12 * 8 + 9 * 5 + 5 * 8 + 24 * 8 + 50 * 8 + 18 * 8 + 6 * 8 + 37 * 5 + 10 * 8 + 14 * 8 + 27 * 8 + 15 * 8 + 45 * 8 + 43 * 8 + 44 * 8 + 67 * 8, "preset count %d", numPresets());
     // v2.9 GOLDEN GATE: the heart of the sounds must never change. Every preset at 44.1 kHz gets a fingerprint (level of 16 slices per
     // channel + brightness per slice); it must match tests/golden_fingerprints.txt (made from v2.8.2). Tolerant to floating-point noise
     // between compilers, but any real change to a sound fails CI. SHAMAN_WRITE_GOLDEN=1 rewrites the file (only on purpose).

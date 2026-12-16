@@ -117,6 +117,8 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
     // 2.14 (version 10, appended): START / END markers on the waveform, like a sampler - the part of the sound that plays (0..1 of its length)
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "sstart", 10 }, "Sound Start", NormalisableRange<float>(0, 1), 0.0f, pct));
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "send", 10 }, "Sound End", NormalisableRange<float>(0, 1), 1.0f, pct));
+    // 2.15 (version 11, appended): HIT - any sound as a short one-shot: its first event, this long, with its own natural tail
+    p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "hit", 11 }, "Hit", StringArray { "HIT OFF", "HIT 1/16", "HIT 1/8", "HIT 1/4", "HIT 1/2 beat", "HIT 1 beat", "HIT 2 beats" }, 0));
     return { p.begin(), p.end() };
 }
 
@@ -154,7 +156,7 @@ ShamanFXProcessor::ShamanFXProcessor()
     auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t)i].name == n) return i; return 0; };
     pads = { find("Bubbles Goa"), find("Lasers Deep"), find("Alien Talk Twisted"), find("Acid Squiggle Goa"),
              find("UFO Floating"), find("Chirps Oriental"), find("Noise Riser 8 Bars"), find("Boom Impact Big") };
-    for (auto* id : { "preset", "key", "scale", "psych", "tone", "space", "length", "sub", "variation", "octave", "patternvar", "soundvar", "playkeys", "loop", "sstart", "send" }) apvts.addParameterListener(id, this);
+    for (auto* id : { "preset", "key", "scale", "psych", "tone", "space", "length", "sub", "variation", "octave", "patternvar", "soundvar", "playkeys", "loop", "sstart", "send", "hit" }) apvts.addParameterListener(id, this);
     PropertiesFile::Options o; o.applicationName = "SHAMAN FX"; o.filenameSuffix = ".settings"; o.folderName = "SHAMAN APE";
     o.osxLibrarySubFolder = "Application Support"; globalProps = std::make_unique<PropertiesFile>(o);
     loadGlobalLists();
@@ -245,7 +247,7 @@ void ShamanFXProcessor::selectPreset(int index) {        // message thread
                 t = { 0.003f, 0.4f, 1.0f, 0.35f, 0, 0.06f, 0.003f, 0.3f, 0.05f, 0.3f, 0.5f }; break;                   // arps & stabs: tight
             case shamanfx::CatRisers: case shamanfx::CatDowns: case shamanfx::CatImpacts: case shamanfx::CatZaps:
                 t = { 0.001f, 1.0f, 1.0f, 0.3f, 0, 0.08f, 0.01f, 1.5f, 0.0f, 0.5f, 0.3f }; break;                      // transitions: as rendered
-            case shamanfx::CatJungle: case shamanfx::CatAnimals:
+            case shamanfx::CatJungle: case shamanfx::CatAnimals: case shamanfx::CatAnimals2:
                 t = { 0.008f, 0.8f, 1.0f, 0.8f, 0, 0.1f, 0.01f, 0.6f, 0.2f, 0.6f, 0.4f }; break;
             case shamanfx::CatSciFi: case shamanfx::CatMachines: case shamanfx::CatEarCandy:
                 t = { 0.01f, 0.6f, 1.0f, 0.7f, 0, 0.12f, 0.01f, 0.8f, 0.2f, 0.7f, 0.5f }; break;
@@ -295,6 +297,7 @@ void ShamanFXProcessor::run() {
         const auto cs = currentSound(); const bool lp = loopWanted(currentPreset()); double loopStart = 0;
         auto main = std::make_shared<shamanfx::Stereo>(lp ? shamanfx::renderLoop(g, cs, &loopStart) : g.render(cs)); hasPattern = g.patternUsed();
         auto notes = g.notes();
+        if (const double hs = hitSec(); hs > 0) { auto h = std::make_shared<shamanfx::Stereo>(*main); makeHit(*h, hs, sampleRateA.load()); main = h; notes.clear(); }   // 2.15 HIT
         auto view = main;                                                           // 2.14: the waveform shows the whole sound; START / END mark the part that plays
         { const auto [st, en] = cropMarks(); if (st > 0.0 || en < 1.0) { const size_t n0 = main->size(); auto c = std::make_shared<shamanfx::Stereo>(*main); cropSound(*c, n0, st, en, true, sampleRateA.load()); main = c; } }
         if (lp) { std::vector<shamanfx::Gen::NoteOut> in; const double len = cs.lengthBars * 240.0 / cs.bpm;   // the loop's own notes, from bar 0
@@ -313,6 +316,7 @@ void ShamanFXProcessor::run() {
         if (renderVersion.load() == want && !threadShouldExit() && apvts.getRawParameterValue("loop")->load() < 0.5f) {   // (LOOP on: the buffers loop by themselves)
             auto spB = currentSound(); spB.seed += 7919;
             auto mB = std::make_shared<shamanfx::Stereo>(g.render(spB));
+            if (const double hs = hitSec(); hs > 0) makeHit(*mB, hs, sampleRateA.load());
             { const auto [st, en] = cropMarks(); cropSound(*mB, mB->size(), st, en, true, sampleRateA.load()); }
             { std::lock_guard<std::mutex> l(bufLock); mainBufB = mB; }
             for (int p = 0; p < numPads && !threadShouldExit(); ++p) {
@@ -396,9 +400,11 @@ void ShamanFXProcessor::renderKeyBank(shamanfx::Gen& g, int want) {
     const auto [cst, cen] = cropMarks(); const size_t lenN = (size_t) std::llround(cs.lengthBars * bar * sr), playN = (size_t) ((std::min(cen, 1.0) - cst) * (double) lenN);
     // 2.14: a key plays the same part of the sound as START / END; a hit that dies away ends with the sound's own length (ONE SHOT used to
     // play on into the engine's echo tail past the clip, so it sounded like it repeated)
-    auto prep = [lenN, cst, cen, sr](shamanfx::Stereo&& r, int md, bool trans) { if (md == 2 && !trans) { const double e = std::min(cen, 1.0 - 1e-9); cropSound(r, lenN, cst, e, false, sr); }
-                                                                                 else cropSound(r, lenN, cst, cen, false, sr); return std::move(r); };
-    if (pattern) rootK = makeKeyNote(g.render(base), root, sr, 0, true);
+    const double hs = hitSec();                                                        // 2.15: in HIT mode every key plays the hit
+    auto prep = [lenN, cst, cen, sr, hs](shamanfx::Stereo&& r, int md, bool trans) { if (hs > 0) { makeHit(r, hs, sr); return std::move(r); }
+                                                                                     if (md == 2 && !trans) { const double e = std::min(cen, 1.0 - 1e-9); cropSound(r, lenN, cst, e, false, sr); }
+                                                                                     else cropSound(r, lenN, cst, cen, false, sr); return std::move(r); };
+    if (pattern) { auto r = g.render(base); if (hs > 0) makeHit(r, hs, sr); rootK = makeKeyNote(std::move(r), root, sr, 0, true); }
     else { auto r = g.render(base); const size_t n = r.size(); double pk = 1e-9, eA = 0, eB = 0; const size_t W = (size_t) (0.05 * sr);
         for (size_t i = 0; i < n; ++i) pk = std::max(pk, (double) std::abs(r.L[i]));
         for (size_t i = (size_t) (0.35 * n); i < (size_t) (0.35 * n) + W && i < n; ++i) eA += r.L[i] * r.L[i];
@@ -410,11 +416,11 @@ void ShamanFXProcessor::renderKeyBank(shamanfx::Gen& g, int want) {
     if (mode == 1) { base.lengthBars = std::min(cs.lengthBars, 4); range = 12; }  // long sounds: other keys 4 bars max, +-1 octave (memory); further keys borrow
     // the other keys: parallel jobs (each with its own engine), nearest first; a newer render makes them stop
     for (int d = 1; d <= range; ++d) for (int sg : { 1, -1 }) { const int n = root + sg * d; if (n < 0 || n > 127) continue;
-        keyPool->addJob([this, base, n, root, want, mode, sr, transitionKeys, prep, playN] {
+        keyPool->addJob([this, base, n, root, want, mode, sr, transitionKeys, prep, playN, hs] {
             if (renderVersion.load() != want || threadShouldExit()) return;
             shamanfx::Gen gg(sr); auto hp = base; hp.transpose = n - root;
             KeyBuf k = mode == 1 ? makeLongKey(prep(gg.render(hp), 1, transitionKeys), n, sr, playN) : mode == 2 ? makeKeyNote(prep(gg.render(hp), 2, transitionKeys), n, sr, 0, true, transitionKeys, playN)
-                                 : makeKeyNote(gg.render(hp), n, sr, 0, true, false);
+                                 : [&] { auto r = gg.render(hp); if (hs > 0) makeHit(r, hs, sr); return makeKeyNote(std::move(r), n, sr, 0, true, false); }();
             if (renderVersion.load() != want) return;
             std::lock_guard<std::mutex> l(bufLock); keyBank[(size_t) n] = k; }); }
 }
@@ -611,6 +617,7 @@ File ShamanFXProcessor::renderToWavFile() {
     const double SR = sampleRateA.load() > 8000 ? sampleRateA.load() : 48000;   // 2.9.1: the project's own rate - the WAV = exactly what the plugin plays
     shamanfx::Gen g(SR); const bool lp = loopWanted(currentPreset());
     auto s = lp ? shamanfx::renderLoop(g, sp) : g.render(sp);
+    const double hs = hitSec(); if (hs > 0) makeHit(s, hs, SR);                     // 2.15 HIT: a short one-shot file
     { const auto [st, en] = cropMarks(); cropSound(s, s.size(), st, en, true, SR); }   // 2.14 START / END: the part that plays, still N whole bars
     if (apvts.getRawParameterValue("reverse")->load() > 0.5f) { std::reverse(s.L.begin(), s.L.end()); std::reverse(s.R.begin(), s.R.end()); }
     auto v0 = [this](const char* id) { return (double) apvts.getRawParameterValue(id)->load(); };
@@ -631,7 +638,12 @@ File ShamanFXProcessor::renderToWavFile() {
         // 2.12.1: DELAY / REVERB tails are not cut off at the end of the sound - the file goes on, a bar at a time (stays on the grid),
         // until the tail is 60 dB down (at most 8 bars more). LOOP files already fold their tails back to the start.
         int tailBars = 0;
-        if (!lp && (fxp.dlyOn || fxp.revOn) && pk > 0) { const size_t barN = (size_t) std::llround(240.0 / sp.bpm * SR); size_t i = s.size();
+        if (hs > 0 && (fxp.dlyOn || fxp.revOn) && pk > 0) {                          // 2.15 HIT: the FX tail rings out (not whole bars), at most 2 s
+            size_t i = s.size(); const size_t chunk = (size_t) (0.1 * SR);
+            for (int c = 0; c < 20; ++c) { std::vector<float> tl(chunk), tr(chunk); float bp = 0;
+                for (size_t k = 0; k < chunk; ++k, ++i) { float a = 0, d = 0; run(a, d, i); tl[k] = a; tr[k] = d; bp = std::max(bp, std::max(std::abs(a), std::abs(d))); }
+                if (bp < pk * 1e-3f) break; s.L.insert(s.L.end(), tl.begin(), tl.end()); s.R.insert(s.R.end(), tr.begin(), tr.end()); } }
+        if (!lp && hs <= 0 && (fxp.dlyOn || fxp.revOn) && pk > 0) { const size_t barN = (size_t) std::llround(240.0 / sp.bpm * SR); size_t i = s.size();
             for (int b = 0; b < 8; ++b) { std::vector<float> tl(barN), tr(barN); float bp = 0;
                 for (size_t k = 0; k < barN; ++k, ++i) { float a = 0, c = 0; run(a, c, i); tl[k] = a; tr[k] = c; bp = std::max(bp, std::max(std::abs(a), std::abs(c))); }
                 if (bp < pk * 1e-3f) break;                                       // this bar is already silence
@@ -639,7 +651,7 @@ File ShamanFXProcessor::renderToWavFile() {
                 pk = std::max(pk, bp); } }
         tailBarsLast = tailBars;
         if (pk > 0.98f) { float g2 = 0.98f / pk; for (size_t i = 0; i < s.size(); ++i) { s.L[i] *= g2; s.R[i] *= g2; } } }
-    String name = String(shamanfx::presets()[(size_t) currentPreset()].name) + " " + keyName(sp.key).replace("#", "sharp") + " " + String(roundToInt(sp.bpm)) + "bpm " + String(sp.lengthBars + tailBarsLast) + (sp.lengthBars + tailBarsLast == 1 ? " bar" : " bars") + (lp ? " loop" : "");
+    String name = String(shamanfx::presets()[(size_t) currentPreset()].name) + " " + keyName(sp.key).replace("#", "sharp") + " " + String(roundToInt(sp.bpm)) + "bpm " + (hs > 0 ? apvts.getParameter("hit")->getCurrentValueAsText().replace("/", "-") : String(sp.lengthBars + tailBarsLast) + (sp.lengthBars + tailBarsLast == 1 ? " bar" : " bars")) + (lp ? " loop" : "");
     name = File::createLegalFileName("SHAMAN FX - " + name + ".wav");
     auto f = exportFile(name);
     AudioBuffer<float> b(2, (int) s.size()); b.copyFrom(0, 0, s.L.data(), (int) s.size()); b.copyFrom(1, 0, s.R.data(), (int) s.size());
@@ -701,8 +713,31 @@ bool ShamanFXProcessor::loadMySound(const File& f) {
     appliedPreset = preset; loadingState = false;
     mySoundName = xml->getStringAttribute("name", f.getFileNameWithoutExtension());
     previewWant = renderVersion.load() + 1; requestRender(); return true; }
+double ShamanFXProcessor::hitSec() const {                  // 2.15 HIT length in seconds (0 = off)
+    static const double beats[] = { 0, 0.25, 0.5, 1, 2, 4, 8 };   // in 1/16 notes
+    const int k = jlimit(0, 6, (int) apvts.getRawParameterValue("hit")->load()); return k == 0 ? 0.0 : beats[k] * 0.25 * 60.0 / std::max(40.0, hostBpm.load()); }
+// 2.15 HIT: cut the first event out of a sound. It starts where the sound first gets going (a little before it reaches a quarter of its peak),
+// keeps `hit` seconds as they are, then lets the sound's own tail ring out and fade to -60 dB (the tail lasts 2 x the hit, 0.3 - 1.5 s),
+// stops early if the sound is already silent, and comes out at -1 dB peak.
+void ShamanFXProcessor::makeHit(shamanfx::Stereo& s, double hit, double sr) {
+    const size_t n = s.size(); if (n == 0 || hit <= 0) return; float pk = 0; for (size_t i = 0; i < n; ++i) pk = std::max(pk, std::max(std::abs(s.L[i]), std::abs(s.R[i])));
+    if (pk <= 1e-6f) return;
+    size_t on = 0; while (on < n && std::max(std::abs(s.L[on]), std::abs(s.R[on])) < 0.25f * pk) ++on;
+    size_t a = on; const size_t back = (size_t) (0.05 * sr); while (a > 0 && on - a < back && std::max(std::abs(s.L[a - 1]), std::abs(s.R[a - 1])) > 0.03f * pk) --a;
+    a = a > (size_t) (0.002 * sr) ? a - (size_t) (0.002 * sr) : 0;
+    const size_t body = (size_t) (hit * sr), tail = (size_t) (std::clamp(hit * 2.0, 0.3, 1.5) * sr), e = std::min(n, a + body + tail);
+    shamanfx::Stereo o; o.L.assign(s.L.begin() + (long) a, s.L.begin() + (long) e); o.R.assign(s.R.begin() + (long) a, s.R.begin() + (long) e);
+    const size_t m = o.size(), fi = a > 0 ? std::min(m / 4, (size_t) (0.0015 * sr)) : 0;
+    for (size_t i = 0; i < fi; ++i) { const float w = (float) i / (float) fi; o.L[i] *= w; o.R[i] *= w; }
+    for (size_t i = std::min(m, body); i < m; ++i) { const float w = (float) std::pow(10.0, -3.0 * (double) (i - body) / (double) std::max<size_t>(1, m - body)); o.L[i] *= w; o.R[i] *= w; }
+    size_t last = m; while (last > std::min(m, body) && std::max(std::abs(o.L[last - 1]), std::abs(o.R[last - 1])) < pk * 1e-3f) --last;   // trailing silence
+    o.L.resize(last); o.R.resize(last); float q = 0; for (size_t i = 0; i < o.size(); ++i) q = std::max(q, std::max(std::abs(o.L[i]), std::abs(o.R[i])));
+    if (q > 0) { const float g = 0.89f / q; for (size_t i = 0; i < o.size(); ++i) { o.L[i] *= g; o.R[i] *= g; } }
+    s = std::move(o); }
+
 bool ShamanFXProcessor::loopWanted(int preset) const {      // LOOP applies to everything except transitions (a riser / impact IS its shape)
     if (apvts.getRawParameterValue("loop")->load() < 0.5f) return false;
+    if (hitSec() > 0) return false;                                                  // 2.15: a HIT is one event
     const int c = shamanfx::presets()[(size_t) jlimit(0, shamanfx::numPresets() - 1, preset)].category;
     return !(c == shamanfx::CatRisers || c == shamanfx::CatImpacts || c == shamanfx::CatDowns || c == shamanfx::CatZaps);
 }
@@ -715,6 +750,7 @@ File ShamanFXProcessor::exportMidi() {       // the current pattern as a MIDI cl
     // 2.14.3: PLAY BY KEYS off = a MIDI note plays the whole sound (pattern and all), so the clip is ONE note of N bars - the pattern
     // notes on top of each other started the whole pattern again on every note
     if (apvts.getRawParameterValue("playkeys")->load() < 0.5f) notes.clear();
+    if (hitSec() > 0) { notes.clear(); notes.push_back({ 0.0, 0.0, hitSec(), 1.0f }); }   // 2.15 HIT: one short note
     if (notes.empty()) notes.push_back({ 0.0, 0.0, sp.lengthBars * 240.0 / bpm, 1.0f });   // 2.12.1: exactly N bars (was 98 % - a 16-bar note came out a third of a bar short)   // v2.8: a sound without a pattern = one long root note (plays the whole sound with PLAY BY KEYS)
     MidiMessageSequence seq;
     seq.addEvent(MidiMessage::tempoMetaEvent((int) std::lround(60000000.0 / bpm)), 0);

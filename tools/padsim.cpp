@@ -386,6 +386,25 @@ int main(int argc, char** argv) {
         check(n1 == 1, "PLAY BY KEYS off: the MIDI is one note for the whole sound (" + String(n1) + ") - each pattern note used to restart the whole pattern");
         mk.deleteFile(); m1.deleteFile();
         printf(fails ? "\n%d ACID MIDI CHECK(S) FAILED\n" : "\nALL ACID MIDI CHECKS PASSED\n", fails); return fails ? 1 : 0; }
+    if (argc > 1 && String(argv[1]) == "hit") {   // 2.15 HIT: any sound as a short one-shot
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto waitR = [&]() { std::this_thread::sleep_for(std::chrono::milliseconds(250)); for (int t = 0; t < 600; ++t) { runFor(0.02, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; } std::this_thread::sleep_for(std::chrono::milliseconds(400)); runFor(0.05, nullptr); };
+        int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        for (const char* name : { "Space Pad Deep", "Acid Arp Goa", "Lion Roar Goa", "Rain on Leaves Soft" }) {
+            p.selectPreset(find(name)); set("hit", 0); waitR(); const size_t full = p.mainCopy()->size();
+            set("hit", 2); waitR();   // HIT 1/8
+            auto m = p.mainCopy(); const double hs = p.hitSec(); float pk = 0; size_t first = m->size(); for (size_t i = 0; i < m->size(); ++i) { const float v = std::max(std::abs(m->L[i]), std::abs(m->R[i])); pk = std::max(pk, v); if (first == m->size() && v > 0.05f) first = i; }
+            float endLvl = 0; for (size_t i = m->size() > 64 ? m->size() - 64 : 0; i < m->size(); ++i) endLvl = std::max(endLvl, std::abs(m->L[i]));
+            const double len = m->size() / sr;
+            check(len <= hs + 1.25 && len >= hs * 0.5 && first < (size_t) (0.01 * sr) && pk > 0.85f && pk < 0.9f && endLvl < 0.01f,
+                  String(name) + ": HIT 1/8 = " + String(len * 1000, 0) + " ms (the full sound is " + String(full / sr, 1) + " s), sound from " + String(first / sr * 1000, 1) + " ms, peak " + String(pk, 2) + ", ends at " + String(Decibels::gainToDecibels(endLvl + 1e-9f), 0) + " dB");
+            auto f = p.renderToWavFile(); { WavAudioFormat wf; std::unique_ptr<AudioFormatReader> r(wf.createReaderFor(new FileInputStream(f), true));
+                check(r && r->lengthInSamples / r->sampleRate < hs + 3.5, String("  DRAG WAV ") + String(r ? r->lengthInSamples / r->sampleRate : -1, 2) + " s: " + f.getFileName()); } f.deleteFile();
+            auto mf = p.exportMidi(); { MidiFile mid; FileInputStream in(mf); mid.readFrom(in); int notes = 0; for (int t = 0; t < mid.getNumTracks(); ++t) for (auto* e : *mid.getTrack(t)) notes += e->message.isNoteOn();
+                check(notes == 1, "  DRAG MIDI: one short note (" + String(notes) + ")"); } mf.deleteFile(); }
+        set("hit", 0); waitR(); check(p.hitSec() == 0, "HIT OFF: back to the whole sound");
+        printf(fails ? "\n%d HIT CHECK(S) FAILED\n" : "\nALL HIT CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "midiplay") {       // 2.8.2: DRAG WAV vs DRAG MIDI + PLAY BY KEYS of the same sound -> two wav files to compare
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
