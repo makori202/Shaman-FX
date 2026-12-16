@@ -369,10 +369,27 @@ int main(int argc, char** argv) {
         check(ea > 0.05 * eb, "ONE SHOT: 'all notes off' while editing a clip - the sound plays on (" + String(10 * std::log10(ea / (eb + 1e-30) + 1e-30), 1) + " dB after vs before)");
         runFor(5.0, nullptr);
         printf(fails ? "\n%d MARKER CHECK(S) FAILED\n" : "\nALL MARKER CHECKS PASSED\n", fails); return fails ? 1 : 0; }
+    if (argc > 1 && String(argv[1]) == "acidmidi") {   // 2.14.3 DRAG MIDI of an acid line: rolls like the WAV
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        auto midiNotes = [&](const File& f, int& overlaps) { MidiFile mf; { FileInputStream in(f); mf.readFrom(in); } MidiMessageSequence seq; for (int t = 0; t < mf.getNumTracks(); ++t) seq.addSequence(*mf.getTrack(t), 0);
+            seq.updateMatchedPairs(); int n = 0; overlaps = 0; double lastOff = -1;
+            for (int i = 0; i < seq.getNumEvents(); ++i) { auto* e = seq.getEventPointer(i); if (!e->message.isNoteOn()) continue; ++n;
+                if (lastOff > e->message.getTimeStamp() + 1) ++overlaps; if (e->noteOffObject) lastOff = e->noteOffObject->message.getTimeStamp(); } return n; };
+        p.selectPreset(find("Acid Arp Goa")); set("length", 1); set("playkeys", 1);
+        for (int t = 0; t < 600; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (!p.rendering.load() && p.hitCopy(p.rootMidi())) break; }
+        check((int) p.apvts.getRawParameterValue("keymode")->load() == 2, "an acid / arp sound selects LEGATO (one voice, 303 style)");
+        int ov = 0; auto mk = p.exportMidi(); const int nk = midiNotes(mk, ov);
+        check(nk > 8 && ov > 0, "PLAY BY KEYS on: the MIDI carries the line - " + String(nk) + " notes, " + String(ov) + " slides (a note overlapping the next)");
+        set("playkeys", 0); runFor(0.2, nullptr); auto m1 = p.exportMidi(); const int n1 = midiNotes(m1, ov);
+        check(n1 == 1, "PLAY BY KEYS off: the MIDI is one note for the whole sound (" + String(n1) + ") - each pattern note used to restart the whole pattern");
+        mk.deleteFile(); m1.deleteFile();
+        printf(fails ? "\n%d ACID MIDI CHECK(S) FAILED\n" : "\nALL ACID MIDI CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "midiplay") {       // 2.8.2: DRAG WAV vs DRAG MIDI + PLAY BY KEYS of the same sound -> two wav files to compare
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
-        p.selectPreset(find(argv[2])); set("length", (float) atoi(argv[3])); set("playkeys", 1);
+        p.selectPreset(find(argv[2])); set("length", (float) atoi(argv[3])); set("playkeys", getenv("PLAYKEYS") ? (float) atoi(getenv("PLAYKEYS")) : 1.0f); if (getenv("KEYMODE")) set("keymode", (float) atoi(getenv("KEYMODE")));
         for (int t = 0; t < 600; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (!p.rendering.load() && p.hitCopy(p.rootMidi() + 12) && p.hitCopy(p.rootMidi() - 12)) break; }
         auto wavF = p.renderToWavFile(); auto midF = p.exportMidi(); MidiFile mf; { FileInputStream in(midF); mf.readFrom(in); } mf.convertTimestampTicksToSeconds();
         MidiMessageSequence seq; for (int t = 0; t < mf.getNumTracks(); ++t) seq.addSequence(*mf.getTrack(t), 0); seq.updateMatchedPairs();

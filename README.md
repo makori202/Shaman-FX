@@ -52,6 +52,10 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.14.3
+- DRAG MIDI of an acid / arp line. PLAY BY KEYS off: the clip is one note for the whole sound (the pattern notes each restarted the whole pattern). PLAY BY KEYS on: the MIDI carries the 303's own articulation (short gates, slides that overlap the next note, accents); acid / arp sounds select LEGATO, where each note cuts the one before and only an overlapping note slides - into the new note's own sound, past its attack, so the line keeps its level (POLY let every note ring under the next one).
+- padsim acidmidi.
+
 ## 2.14.2
 - DRAG MIDI of a riser / downlifter / transition: the key no longer cuts the quiet opening of the sound (only hits are trimmed so they speak at once). A 16-bar riser played from MIDI used to slide ~2.5 bars early and end around bar 13; now it follows the DRAG WAV bar for bar.
 

@@ -250,6 +250,9 @@ void ShamanFXProcessor::selectPreset(int index) {        // message thread
             case shamanfx::CatSciFi: case shamanfx::CatMachines: case shamanfx::CatEarCandy:
                 t = { 0.01f, 0.6f, 1.0f, 0.7f, 0, 0.12f, 0.01f, 0.8f, 0.2f, 0.7f, 0.5f }; break;
             default: break; }
+        // 2.14.3: an acid / arp line is one voice, like a 303 - each note cuts the one before and overlapping notes slide (LEGATO).
+        // In POLY every note rang on under the next one and the roll fell apart when it came from DRAG MIDI.
+        if (shamanfx::presets()[(size_t) index].category == shamanfx::CatArps || String(shamanfx::presets()[(size_t) index].name).containsIgnoreCase("acid")) t.mode = 2;
         set("katk", t.a); set("kdec", t.d); set("ksus", t.s); set("krel", t.r); set("keymode", (float) t.mode); set("glide", t.glide);
         set("fatk", t.fa); set("envdecay", t.fd); set("fsus", t.fs); set("frel", t.fr); set("fkey", t.key); }
     previewWant = renderVersion.load() + 1;                            // a preview waits for this preset's render
@@ -709,6 +712,9 @@ int ShamanFXProcessor::rootMidi() const {
 File ShamanFXProcessor::exportMidi() {       // the current pattern as a MIDI clip: tempo, notes in the key, N bars
     std::vector<shamanfx::Gen::NoteOut> notes; { std::lock_guard<std::mutex> l(bufLock); notes = patternNotes; }
     auto sp = currentSound(); const double bpm = sp.bpm, ppq = 960;
+    // 2.14.3: PLAY BY KEYS off = a MIDI note plays the whole sound (pattern and all), so the clip is ONE note of N bars - the pattern
+    // notes on top of each other started the whole pattern again on every note
+    if (apvts.getRawParameterValue("playkeys")->load() < 0.5f) notes.clear();
     if (notes.empty()) notes.push_back({ 0.0, 0.0, sp.lengthBars * 240.0 / bpm, 1.0f });   // 2.12.1: exactly N bars (was 98 % - a 16-bar note came out a third of a bar short)   // v2.8: a sound without a pattern = one long root note (plays the whole sound with PLAY BY KEYS)
     MidiMessageSequence seq;
     seq.addEvent(MidiMessage::tempoMetaEvent((int) std::lround(60000000.0 / bpm)), 0);
@@ -803,11 +809,16 @@ void ShamanFXProcessor::keyNoteOn(int note, float g, float vel, double off) {
     for (int i = 0; i < heldCount; ++i) if (held[(size_t) i] == note) { for (int j = i; j + 1 < heldCount; ++j) held[(size_t) j] = held[(size_t) j + 1]; --heldCount; break; }
     if (heldCount < 128) held[(size_t) heldCount++] = note;
     KeyVoice& v = keyVoices[0]; const int glideN = (int) (kGlideSec * kSr);
-    if (kMode == 2 && v.active && v.stage < 2) {                      // LEGATO: same note continues, the pitch slides
+    const bool legatoHit = kMode == 2 && v.active && v.stage < 2 && !kn->loop && v.kn && !v.kn->loop;   // 2.14.3: a 303-style slide between short notes (below)
+    if (kMode == 2 && v.active && v.stage < 2 && !legatoHit) {        // LEGATO on a long sound: the same note continues, the pitch slides
         v.note = note; v.target = note; v.gain = std::max(v.gain, g);
         if (glideN > 0) v.glideStep = (v.target - v.pitch) / glideN; else { v.pitch = note; v.glideStep = 0; v.rate = std::pow(2.0, (v.pitch - v.kn->note) / 12.0); }
         return; }
-    const bool slide = v.active && glideN > 0; const double from = slide ? v.pitch : (double) note;
+    // MONO: portamento on every note. 2.14.3 LEGATO: like a 303 - only an overlapping note slides (the new note's sound, already past its
+    // attack, glides up from the old pitch, so the line keeps its level); the others start on pitch
+    const bool slide = v.active && glideN > 0 && (kMode == 1 || legatoHit);
+    const double from = slide ? v.pitch : (double) note;
+    if (legatoHit && startPos == 0) startPos = 0.003 * kSr;
     if (v.active && v.kn) { retire(v.old); v.old = v.kn; v.oldPos = v.pos; v.oldRate = v.rate; v.xf = v.xfLen = std::max(1, (int) (0.008 * kSr)); }   // 8 ms: no click on retrigger
     else { retire(v.old); retire(v.kn); v.xf = 0; v.env = 0; }
     v.kn = kn; v.pos = startPos; v.srcPlayed = startPos; v.note = note; v.target = note; v.pitch = from; v.glideStep = slide ? (note - from) / glideN : 0.0;

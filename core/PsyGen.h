@@ -771,9 +771,11 @@ private:
         int steps = p.lengthBars * 32; std::vector<shaman::MidiEv> ev;
         double gapChance = 0.45 - 0.25 * ps();
         for (int k = 0; k < steps; ++k) { if (p.oneHit && !ev.empty()) break; if (prnd() < gapChance) continue;
-            int deg = prndi(0, 9); notesOut.push_back({ k * s32 / sr, semisOf(deg), s16 * 0.5, 0.85f }); double f = note(deg, 4); int midi = (int)std::lround(69 + 12 * std::log2(f / 440.0));
-            bool slide = prnd() < 0.25 + 0.4 * ps(); int t = k * s32;
-            ev.push_back({ t, 0, midi, prnd() < 0.25 ? 120 : 80 }); ev.push_back({ t + (slide ? s32 + s32 / 6 : s32 * 2 / 3), 1, midi, 0 }); }
+            int deg = prndi(0, 9); double f = note(deg, 4); int midi = (int)std::lround(69 + 12 * std::log2(f / 440.0));
+            bool slide = prnd() < 0.25 + 0.4 * ps(); int t = k * s32; const int vel = prnd() < 0.25 ? 120 : 80;
+            // 2.14.3 DRAG MIDI = the 303's own articulation: a slide note overlaps the next one (LEGATO slides it), an accent is louder
+            notesOut.push_back({ k * s32 / sr, semisOf(deg), (slide ? s32 + s32 / 6 : s32 * 2 / 3) / sr, vel / 120.0f });
+            ev.push_back({ t, 0, midi, vel }); ev.push_back({ t + (slide ? s32 + s32 / 6 : s32 * 2 / 3), 1, midi, 0 }); }
         std::sort(ev.begin(), ev.end(), [](auto& a, auto& b) { return a.offset < b.offset || (a.offset == b.offset && a.type > b.type); });
         std::vector<float> y(N); size_t k = 0;
         for (size_t s0 = 0; s0 < N; s0 += 64) { double pos = (double)s0 / N; shaman::EngineParams q;
@@ -1130,7 +1132,7 @@ private:
     void acidArp() {
         shaman::AcidEngine e; e.prepare(sr); int s16i = (int)(s16 * sr); auto deg = arpDegrees(); std::vector<shaman::MidiEv> ev;
         for (int k = 0; k < p.lengthBars * 16; ++k) { if (p.oneHit && k > 0) break; double f = note(deg[k % deg.size()], 3); int midi = (int)std::lround(69 + 12 * std::log2(f / 440.0)); bool sl = prnd() < 0.2 + 0.3 * ps();
-            notesOut.push_back({ k * s16, semisOf(deg[k % deg.size()]), s16 * 0.9, k % 4 == 0 ? 1.0f : 0.75f });
+            notesOut.push_back({ k * s16, semisOf(deg[k % deg.size()]), (sl ? s16i + s16i / 6 : s16i / 2) / sr, k % 4 == 0 ? 1.0f : 0.67f });   // 2.14.3: the real gate + slides
             ev.push_back({ k * s16i, 0, midi, k % 4 == 0 ? 120 : 80 }); ev.push_back({ k * s16i + (sl ? s16i + s16i / 6 : s16i / 2), 1, midi, 0 }); }
         std::sort(ev.begin(), ev.end(), [](auto& a, auto& b) { return a.offset < b.offset || (a.offset == b.offset && a.type > b.type); });
         std::vector<float> y(N); size_t k = 0;
