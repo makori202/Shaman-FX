@@ -100,7 +100,7 @@ int main() {
         CHECK(onKick < 0.1 && between > 0.85 && fallback < 0.3, "DUCK SIDECHAIN: on the kick %.0f dB, between kicks %.1f dB, sidechain silent 2 s -> ducks on the beat again (%.0f dB)",
               20 * std::log10(onKick + 1e-9), 20 * std::log10(between), 20 * std::log10(fallback + 1e-9)); }
     {   // RISE: waits for the bar, pitches every repeat higher, ends exactly on the bar line, then the sound is untouched again
-        FxRack fx; fx.prepare(SR); FxParams p; p.riseBars = 2; p.risePitch = 12; const double bpm = 120, bps = bpm / 60 / SR;
+        FxRack fx; fx.prepare(SR); FxParams p; p.riseBars = 2; p.risePitch = 12; p.riseBuild = 0; p.riseStut = 1; p.riseGap = false; const double bpm = 120, bps = bpm / 60 / SR;
         std::vector<float> y; std::vector<double> prog; bool before = true, after = true;
         for (int i = 0; i < (int) (SR * 7); ++i) { const double beat = i * bps; if (i == (int) (0.5 / bps)) fx.riseGo();
             float a = (float) (0.4 * std::sin(2 * M_PI * 220 * i / SR)), l = a, r = a; fx.process(l, r, p, beat, bpm); y.push_back(l); prog.push_back(fx.riseProgress());
@@ -112,6 +112,34 @@ int main() {
         CHECK(prog[(size_t) (11.99 / bps)] > 0.99 && prog[(size_t) (12.02 / bps)] < -0.9 && after, "RISE of 2 bars ends exactly on the bar line (beat 12) and the sound is untouched after it");
         CHECK(fFirst < 240 && fRepeat > fFirst * 1.05 && fLate > fRepeat && fEnd > fLate, "RISE: every repeat higher - %.0f Hz (first beat), %.0f, %.0f, %.0f Hz near the end",
               fFirst, fRepeat, fLate, fEnd); }
+    {   // 2.14 RISE: grid-locked repeats of the strongest hit, a real build (louder), a clean gap before the drop, no aliasing
+        const double bpm = 145, bps = bpm / 60 / SR; const int bars = 4; const double len = bars * 4.0;
+        auto src = [&](size_t i) { const double b = i * bps, ph = b - std::floor(b), t = ph / bps / SR;     // a hit on every beat, quiet in between
+            return (float) (0.5 * std::exp(-t * 30) * std::sin(2 * M_PI * 180 * t) + 0.01 * std::sin(2 * M_PI * 900 * i / SR)); };
+        auto run = [&](FxParams p, std::vector<float>& y, std::vector<float>& dry) { FxRack fx; fx.prepare(SR); const size_t n = (size_t) ((len + 8) / bps); y.resize(n); dry.resize(n);
+            for (size_t i = 0; i < n; ++i) { float a = src(i), l = a, r = a; dry[i] = a; if (i == (size_t) (2.0 / bps)) fx.riseGo(); fx.process(l, r, p, i * bps, bpm); y[i] = l; } };
+        auto rms = [&](const std::vector<float>& y, double b0, double b1) { const size_t i0 = (size_t) (b0 / bps), i1 = (size_t) (b1 / bps); double e = 0; for (size_t i = i0; i < i1; ++i) e += (double) y[i] * y[i]; return std::sqrt(e / (double) (i1 - i0)); };
+        std::vector<float> y, dry;
+        {   FxParams p; p.riseBars = bars; p.riseBuild = 0; p.riseStut = 1; p.riseGap = false; run(p, y, dry);
+            int slots = 0, onGrid = 0, quiet = 0;
+            for (double t = 4; t < len - 1; ) { const double u = t / len, S = u < 0.5 ? 1.0 : u < 0.75 ? 0.5 : 0.25;   // 1/4 .. 1/16 slots
+                const size_t i0 = (size_t) ((4 + t) / bps), i1 = (size_t) ((4 + t + S) / bps), ie = i0 + (size_t) (0.012 * SR); float mx = 0, head = 0;
+                for (size_t i = i0; i < i1; ++i) { mx = std::max(mx, std::abs(y[i])); if (i < ie) head = std::max(head, std::abs(y[i])); }
+                ++slots; if (head >= 0.7f * mx) ++onGrid; else if (getenv("DBG")) printf("  slot at beat %.2f (%.3f): head %.2f of max %.2f\n", t, S, head, mx); if (mx < 0.05) ++quiet; t += S; }
+            CHECK(onGrid == slots && quiet == 0, "RISE 2.14: every repeat starts on its grid slot with the hit at full strength (%d of %d), none grabbed a quiet moment (%d quiet)", onGrid, slots, quiet); }
+        {   FxParams p; p.riseBars = bars; run(p, y, dry);                                                  // defaults: BUILD 0.7, STUTTER 0.6, GAP on
+            const double q1 = 20 * std::log10(rms(y, 4, 4 + len / 4) / rms(dry, 4, 4 + len / 4)), q4 = 20 * std::log10(rms(y, 4 + len * 0.75, 4 + len - 0.5) / rms(dry, 4 + len * 0.75, 4 + len - 0.5));
+            const double gap = 20 * std::log10(rms(y, 4 + len - 0.45, 4 + len - 0.02) / rms(dry, 4, 4 + len) + 1e-9);
+            bool after = true; for (size_t i = (size_t) ((4 + len + 0.25) / bps); i < y.size(); ++i) if (y[i] != dry[i]) { after = false; break; }
+            float pk = 0; for (float v : y) pk = std::max(pk, std::abs(v));
+            CHECK(q4 - q1 > 4 && gap < -40 && after && pk <= 1.0f, "RISE 2.14 builds: %+.1f dB first quarter -> %+.1f dB last quarter, gap before the drop %.0f dB, the drop is the dry sound, peak %.2f",
+                  q1, q4, gap, pk); }
+        {   FxParams p; p.riseBars = bars; p.risePitch = 24; p.riseBuild = 0; p.riseStut = 1; p.riseGap = false;   // an 8 kHz tone read 4x faster is above Nyquist: it must vanish, not fold back
+            FxRack fx; fx.prepare(SR); const size_t n = (size_t) ((len + 6) / bps); std::vector<float> o(n);
+            for (size_t i = 0; i < n; ++i) { float l = (float) (0.5 * std::sin(2 * M_PI * 8000 * i / SR)), r = l; if (i == (size_t) (2.0 / bps)) fx.riseGo(); fx.process(l, r, p, i * bps, bpm); o[i] = l; }
+            const double end = 20 * std::log10(rms(o, 4 + len * 0.875, 4 + len) / (0.5 / std::sqrt(2.0)) + 1e-9);
+            CHECK(end < -20, "RISE 2.14: no aliasing when it reads fast - an 8 kHz tone pitched +24 is gone (%.1f dB), not folded back as grit", end); }
+    }
     {   // RISE with the transport stopped starts at once
         FxRack fx; fx.prepare(SR); FxParams p; p.riseBars = 2; fx.riseGo(); float l = 0.1f, r = 0.1f; fx.process(l, r, p, -1, 120);
         CHECK(fx.riseProgress() >= 0, "RISE with the transport stopped starts right away"); }

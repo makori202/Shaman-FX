@@ -152,8 +152,8 @@ void DragButton::mouseDrag(const MouseEvent& e) {
 }
 
 // ------------------------------------------------------------------ list models
-static const int kFav = 99;
-static const std::vector<int>& catOrder() { static const std::vector<int> o = { shamanfx::CatEarCandy, shamanfx::CatClassics, shamanfx::CatInstruments, shamanfx::CatVoices, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatAnimals, shamanfx::CatHorror, shamanfx::CatForest,
+static const int kFav = 99, kMine = 98;   // 2.14: MY SOUNDS (your saved sounds) sits at the top of the CATEGORY list
+static const std::vector<int>& catOrder() { static const std::vector<int> o = { kMine, shamanfx::CatEarCandy, shamanfx::CatClassics, shamanfx::CatInstruments, shamanfx::CatVoices, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatAnimals, shamanfx::CatHorror, shamanfx::CatForest,
     shamanfx::CatRain, shamanfx::CatOcean, shamanfx::CatTribal, shamanfx::CatIndia, shamanfx::CatSciFi, shamanfx::CatArps, shamanfx::CatAtmos, shamanfx::CatPerc,
     shamanfx::CatMachines, shamanfx::CatZaps, shamanfx::CatRisers, shamanfx::CatImpacts, shamanfx::CatDowns, kFav }; return o; }
 static void rowBg(Graphics& g, int w, int h, bool sel) {
@@ -163,6 +163,8 @@ struct Panel::CategoryModel : public ListBoxModel {
     int getNumRows() override { return (int) catOrder().size(); }
     void paintListBoxItem(int row, Graphics& g, int w, int h, bool sel) override {
         if (row >= getNumRows()) return; int c = catOrder()[(size_t) row]; sel = sel && !p.searching(); rowBg(g, w, h, sel);
+        if (c == kMine) { g.setFont(caps(10.0f)); g.setColour(sel ? goldLight : p.searching() ? faint : gold);
+            g.drawText(String(CharPointer_UTF8("\xe2\x98\x85  MY SOUNDS")), 10, 0, w - 12, h, Justification::centredLeft); return; }
         bool fav = c == kFav; g.setFont(fav ? monoFont(11.0f) : caps(10.0f)); g.setColour(sel ? goldLight : p.searching() ? faint : fav ? gold : text);
         if (fav) { drawHeart(g, Rectangle<float>(10, h * 0.5f - 4.5f, 10, 9), true, heartC); g.setFont(caps(10.0f)); g.setColour(sel ? goldLight : text); g.drawText("LIKED", 26, 0, w - 28, h, Justification::centredLeft); }
         else { g.setFont(sansFont(12.5f)); g.drawText(String(shamanfx::categoryName(c)), 10, 0, w - 12, h, Justification::centredLeft); }
@@ -175,7 +177,7 @@ struct Panel::FamilyModel : public ListBoxModel {
     void paintListBoxItem(int row, Graphics& g, int w, int h, bool sel) override {
         auto fams = p.familiesForTab(); if (row >= (int) fams.size()) return; sel = sel && !p.searching(); rowBg(g, w, h, sel);
         g.setFont(sansFont(12.5f)); g.setColour(sel ? goldLight : p.searching() ? faint : text);
-        g.drawText(fams[(size_t) row] < 0 ? String("All liked sounds") : String(shamanfx::familyName(fams[(size_t) row])), 10, 0, w - 12, h, Justification::centredLeft);
+        g.drawText(fams[(size_t) row] == -2 ? String("All my sounds") : fams[(size_t) row] < 0 ? String("All liked sounds") : String(shamanfx::familyName(fams[(size_t) row])), 10, 0, w - 12, h, Justification::centredLeft);
     }
     void selectedRowsChanged(int row) override { auto fams = p.familiesForTab(); if (!p.syncing && row >= 0 && row < (int) fams.size()) { p.search.clear(); p.family = fams[(size_t) row]; p.rebuildPresetList(false); } }
 };
@@ -184,6 +186,10 @@ struct Panel::PresetModel : public ListBoxModel {
     int getNumRows() override { return (int) p.visiblePresets.size(); }
     void paintListBoxItem(int row, Graphics& g, int w, int h, bool sel) override {
         if (row >= (int) p.visiblePresets.size()) return; int idx = p.visiblePresets[(size_t) row]; rowBg(g, w, h, sel);
+        if (idx < 0) {   // 2.14 a MY SOUND: its name, the preset it came from (small), an X to delete it
+            const auto& f = p.mine[(size_t) (-idx - 1)]; g.setFont(sansFont(12.5f)); g.setColour(sel ? goldLight : text);
+            g.drawText(f.getFileNameWithoutExtension(), 10, 0, w - 34, h, Justification::centredLeft);
+            drawCross(g, Rectangle<float>((float) w - 21, h * 0.5f - 4.5f, 9, 9), false, sel ? dim : lineHi); return; }
         bool hid = p.proc.hidden.count(idx) > 0, liked = p.proc.favourites.count(idx) > 0, nope = p.proc.disliked.count(idx) > 0;
         g.setFont(sansFont(12.5f)); g.setColour(hid || nope ? faint : sel ? goldLight : text);
         const auto& pr = shamanfx::presets()[(size_t) idx];
@@ -194,16 +200,18 @@ struct Panel::PresetModel : public ListBoxModel {
     }
     void listBoxItemClicked(int row, const MouseEvent& e) override {
         if (row < 0 || row >= (int) p.visiblePresets.size()) return; int idx = p.visiblePresets[(size_t) row], w = p.presetList.getVisibleRowWidth();
+        if (idx < 0) { if (e.x >= w - 28) p.deleteMine(-idx - 1); return; }
         if (e.x >= w - 52 && e.x < w - 30) { p.proc.toggleLiked(idx); p.presetList.repaintRow(row); p.repaint(); }
         else if (e.x >= w - 28) { p.proc.toggleDisliked(idx); p.presetList.repaintRow(row); p.repaint(); }
     }
-    void selectedRowsChanged(int row) override { if (!p.syncing && row >= 0 && row < (int) p.visiblePresets.size()) p.choose(p.visiblePresets[(size_t) row], true); }
+    void selectedRowsChanged(int row) override { if (!p.syncing && row >= 0 && row < (int) p.visiblePresets.size()) p.choose(p.visiblePresets[(size_t) row], true); }   // < 0 = a MY SOUND
     void listBoxItemDoubleClicked(int row, const MouseEvent&) override { if (row >= 0 && row < (int) p.visiblePresets.size()) p.proc.preview(); }
 };
 
 std::vector<int> Panel::familiesForTab() const {
     std::vector<int> v;
     if (tab == kFav) { v.push_back(-1); return v; }
+    if (tab == kMine) { v.push_back(-2); return v; }
     for (int f = 0; f < shamanfx::NumFamilies; ++f) if (shamanfx::categoryOf(f) == tab) v.push_back(f);
     return v;
 }
@@ -215,6 +223,11 @@ bool Panel::matches(int i) const {   // every word of the search must appear in 
 }
 void Panel::rebuildPresetList(bool keepSelection) {
     visiblePresets.clear();
+    if (tab == kMine && !searching()) {   // 2.14 MY SOUNDS: newest first
+        mine = proc.mySounds(); for (int i = 0; i < mine.size(); ++i) visiblePresets.push_back(-(i + 1));
+        presetList.updateContent(); syncing = true; presetList.deselectAllRows();
+        for (int i = 0; i < mine.size(); ++i) if (proc.mySoundName.isNotEmpty() && mine[i].getFileNameWithoutExtension() == proc.mySoundName) { presetList.selectRow(i, true, true); break; }
+        syncing = false; presetList.repaint(); categoryList.repaint(); familyList.repaint(); repaint(12, 76, 300, 80); return; }
     for (int i = 0; i < shamanfx::numPresets(); ++i) {
         const auto& pr = shamanfx::presets()[(size_t) i];
         bool hid = proc.hidden.count(i) > 0; if (hid && !showHidden.getToggleState()) continue;
@@ -237,8 +250,28 @@ void Panel::setTab(int t) {
     for (size_t i = 0; i < fams.size(); ++i) if (fams[i] == family) familyList.selectRow((int) i, true, true);
     syncing = false; rebuildPresetList(false);
 }
-void Panel::choose(int preset, bool audition) { proc.selectPreset(preset); shownPreset = preset; if (audition) proc.preview(); repaint(); }
+void Panel::choose(int preset, bool audition) {
+    if (preset < 0) { const int i = -preset - 1; if (i < mine.size() && proc.loadMySound(mine[i])) { shownPreset = proc.currentPreset(); if (audition) proc.preview(); } repaint(); return; }   // 2.14 a MY SOUND
+    proc.selectPreset(preset); shownPreset = preset; if (audition) proc.preview(); repaint(); }
+void Panel::deleteMine(int i) {   // 2.14: the X on a MY SOUND - asks first, then moves the file to the recycle bin (you can get it back from there)
+    if (i < 0 || i >= mine.size()) return; const File f = mine[i];
+    auto opts = MessageBoxOptions().withIconType(MessageBoxIconType::QuestionIcon).withTitle("Delete from MY SOUNDS?")
+                    .withMessage("\"" + f.getFileNameWithoutExtension() + "\" goes to the recycle bin.").withButton("DELETE").withButton("CANCEL").withAssociatedComponent(this);
+    SafePointer<Panel> sp(this);
+    AlertWindow::showAsync(opts, [sp, f](int r) { if (r == 1 && sp != nullptr) { f.moveToTrash(); sp->rebuildPresetList(); } }); }
+void Panel::saveMine() {          // 2.14 SAVE: name it (or keep the suggestion) and it is in MY SOUNDS
+    auto sv = proc.currentSound(); const auto& pr = shamanfx::presets()[(size_t) proc.currentPreset()];
+    String suggest = String(pr.name); if (sv.soundSeed) suggest << " S" << (int) sv.soundSeed; if (sv.patternSeed) suggest << " N" << (int) sv.patternSeed;
+    saveWin = std::make_unique<AlertWindow>("SAVE TO MY SOUNDS", "The sound as you hear it now - NEW NOTES, NEW SOUND and every knob.", MessageBoxIconType::NoIcon, this);
+    saveWin->addTextEditor("name", suggest, "Name"); saveWin->addButton("SAVE", 1, KeyPress(KeyPress::returnKey)); saveWin->addButton("CANCEL", 0, KeyPress(KeyPress::escapeKey));
+    SafePointer<Panel> sp(this);
+    saveWin->enterModalState(true, ModalCallbackFunction::create([sp](int r) { if (sp == nullptr || sp->saveWin == nullptr) return;
+        const String name = sp->saveWin->getTextEditorContents("name"); sp->saveWin->setVisible(false);
+        if (r == 1) { if (sp->proc.saveMySound(name).existsAsFile()) { sp->search.clear(); sp->setTab(kMine); } }
+        sp->repaint(); }), false); }
 void Panel::step(int dir) {                     // previous / next inside what the browser shows
+    if (tab == kMine && !searching()) { if (visiblePresets.empty()) return; int cur = presetList.getSelectedRow(); int n = (int) visiblePresets.size();
+        int pos = cur < 0 ? 0 : (cur + dir + n) % n; presetList.selectRow(pos); return; }   // 2.14: through MY SOUNDS (selecting the row loads it)
     std::vector<int> order;
     if (searching()) order = visiblePresets;
     else for (int i = 0; i < shamanfx::numPresets(); ++i) {
@@ -253,6 +286,7 @@ void Panel::step(int dir) {                     // previous / next inside what t
     if (searching() || tab == kFav) rebuildPresetList(); else setTab(tab);
 }
 void Panel::randomPreset() {                    // surprise me: a random sound from what the browser shows (category / favourites / search)
+    if (tab == kMine && !searching()) { if (!visiblePresets.empty()) presetList.selectRow(rng.nextInt((int) visiblePresets.size())); return; }
     std::vector<int> pool;
     if (searching()) pool = visiblePresets;
     else for (int i = 0; i < shamanfx::numPresets(); ++i) {
@@ -350,6 +384,9 @@ Panel::Panel(ShamanFXProcessor& p)
             macroKnobs.back()->slider.setTooltip(String("MACRO ") + String(m + 1) + " - MiniLab knob " + knobsOn[m]); }
         macrosBtn.setClickingTogglesState(true); addAndMakeVisible(macrosBtn); macrosBtn.onClick = [this] { setMacrosShown(macrosBtn.getToggleState()); };
         macrosBtn.setTooltip("MACROS: 8 knobs that push several things at once (MiniLab knobs 2-8 and 10). Each at 0 = the sound unchanged"); }
+    saveBtn.getProperties().set("primary", true); saveBtn.setColour(TextButton::textColourOffId, Colour(0xff1a0d02)); addAndMakeVisible(saveBtn);   // 2.14 SAVE -> MY SOUNDS
+    saveBtn.onClick = [this] { saveMine(); };
+    saveBtn.setTooltip("SAVE: keep this sound exactly as you hear it (NEW NOTES, NEW SOUND, every knob) in MY SOUNDS - top of the CATEGORY list");
     for (int t = 0; t < 6; ++t) { auto& b = ftBtn[(size_t) t]; b.setButtonText(shamanfx::filterTypeName(t)); b.setClickingTogglesState(false); addAndMakeVisible(b);
         b.onClick = [this, t] { if (auto* q = proc.apvts.getParameter("ftype")) q->setValueNotifyingHost(q->convertTo0to1((float) t)); for (int k = 0; k < 6; ++k) ftBtn[(size_t) k].setToggleState(k == t, dontSendNotification); repaint(); }; }
     ftypeBox.setVisible(false);
@@ -368,9 +405,11 @@ Panel::Panel(ShamanFXProcessor& p)
         fxDuckSc.setTooltip("SIDECHAIN: DUCK follows the real kick. In Ableton: open the plugin's Sidechain section and pick the kick track. Nothing arriving there = back to the beat");
         riseGo.getProperties().set("primary", true); riseGo.setColour(TextButton::textColourOffId, Colour(0xff1a0d02)); addChildComponent(riseGo);
         riseGo.onClick = [this] { proc.riseClick = 1; };
-        riseGo.setTooltip("RISE: the playing sound becomes an accelerating glitch riser that ends on the bar line (click again = stop). "
-                          "Starts on the next bar. Automate 'FX Rise Go' in Ableton: ON = go");
-        fxMods = { { "RISE", "", { &riseGo, &fxRiseLen, knob("fxrise_pitch", "PITCH") } },
+        riseGo.setTooltip("RISE: the playing sound builds into the drop - filter sweep, level, noise, space and a stutter that speeds up and climbs - "
+                          "ending on the bar line (click again = stop). Starts on the next bar. Automate 'FX Rise Go' in Ableton: ON = go");
+        fxRiseGap.setClickingTogglesState(true); fxBtnAtt.push_back(std::make_unique<BA2>(proc.apvts, "fxrise_gap", fxRiseGap)); addChildComponent(fxRiseGap);
+        fxRiseGap.setTooltip("GAP: the last half beat before the drop goes silent, so the drop hits clean");
+        fxMods = { { "RISE", "", { &riseGo, &fxRiseGap, &fxRiseLen, knob("fxrise_pitch", "PITCH"), knob("fxrise_build", "BUILD"), knob("fxrise_stut", "STUTTER") } },
                    { "DRIVE", "fxdrv_on", { &fxDrvType, knob("fxdrv_amt", "AMOUNT"), knob("fxdrv_tone", "TONE"), knob("fxdrv_mix", "MIX") } },
                    { "PHASER", "fxpha_on", { &fxPhaRate, knob("fxpha_center", "CENTER"), knob("fxpha_depth", "DEPTH"), knob("fxpha_fb", "FEEDBACK"), knob("fxpha_mix", "MIX") } },
                    { "DELAY", "fxdly_on", { &fxDlyTime, knob("fxdly_fb", "FEEDBACK"), knob("fxdly_tone", "TONE"), knob("fxdly_duck", "DUCK"), knob("fxdly_mix", "MIX") } },
@@ -383,7 +422,7 @@ Panel::Panel(ShamanFXProcessor& p)
             pw.setClickingTogglesState(true); pw.getProperties().set("power", true); addAndMakeVisible(pw);
             fxBtnAtt.push_back(std::make_unique<BA2>(proc.apvts, fxMods[(size_t) m].onId, pw)); pw.setTooltip("on / off");
             pw.onClick = [this] { repaint(874, 260, 294, 290); }; }
-        fxRow[0].setTooltip("RISE: turn the playing sound into an accelerating glitch riser before a drop");
+        fxRow[0].setTooltip("RISE: turn the playing sound into a build-up before a drop (BUILD = sweep / level / noise / space, STUTTER = the glitch)");
         fxRow[4].setTooltip("REVERB with PRE-DELAY, LOW CUT and FREEZE"); fxRow[3].setTooltip("ping-pong DELAY synced to the tempo - turn FEEDBACK up for a throw, DUCK keeps it clear");
         fxRow[5].setTooltip("DUCK: the sound dips on every beat to make room for the kick");
         selectFx(3);
@@ -405,7 +444,8 @@ void Panel::selectFx(int m) {
     // lay out the selected module's controls: a selector (if any) on the right of the title, knobs in a row (2.12: up to 5)
     auto& mod = fxMods[(size_t) m]; int x = 882; const int y = 458; bool sel = false;
     for (auto* c : mod.controls) {
-        if (c == &riseGo) { c->setBounds(886, 466, 150, 52); x = 1050; continue; }
+        if (c == &riseGo) { c->setBounds(884, 460, 92, 44); x = 980; continue; }          // 2.14: GO, GAP under it, then PITCH BUILD STUTTER
+        if (c == &fxRiseGap) { c->setBounds(884, 510, 92, 24); continue; }
         if (!sel && (dynamic_cast<ComboBox*>(c) != nullptr || dynamic_cast<TextButton*>(c) != nullptr)) { c->setBounds(1052, 432, 106, 22); sel = true; continue; }
         c->setBounds(x, y, 56, 86); x += 56; }
     repaint(874, 260, 294, 290);
@@ -414,7 +454,7 @@ String Panel::fxSummary(int m) const {
     auto v = [this](const char* id) { return proc.apvts.getRawParameterValue(id)->load(); }; auto pc = [](float f) { return String(roundToInt(f * 100)) + "%"; };
     switch (m) {
         case 0: { const float rv = proc.riseView.load(); if (rv > -0.9f) return rv < 0 ? String("waiting for the bar") : "RISING " + String(roundToInt(rv * 100)) + "%";
-                  return fxRiseLen.getText() + "  +" + String(roundToInt(v("fxrise_pitch"))) + " st"; }
+                  return fxRiseLen.getText() + "  +" + String(roundToInt(v("fxrise_pitch"))) + " st  build " + pc(v("fxrise_build")); }
         case 1: return String(shamanfx::drvTypeName((int) v("fxdrv_type"))) + " " + pc(v("fxdrv_amt"));
         case 2: return String(shamanfx::syncName((int) v("fxpha_rate"))) + " " + pc(v("fxpha_mix"));
         case 3: return String(shamanfx::syncName((int) v("fxdly_time"))) + " fb " + pc(v("fxdly_fb"));
@@ -459,7 +499,7 @@ void Panel::resized() {
     // EXPORT 874..1168 x 682..782
     drag.setBounds(884, 744, 92, 32); dragMidi.setBounds(980, 744, 92, 32); assign.setBounds(1076, 744, 84, 32); assign.setButtonText("TO PAD");   // EXPORT 874..1168 x 718..782
     fav.setVisible(false); nope.setVisible(false);   // rating = the heart / X in the browser rows
-    macrosBtn.setBounds(608, 24, 92, 26);
+    macrosBtn.setBounds(608, 24, 92, 26); saveBtn.setBounds(508, 24, 92, 26);   // 2.14
     for (int i = 0; i < (int) macroKnobs.size(); ++i) macroKnobs[(size_t) i]->setBounds(20 + i * 112, 790, 108, 72);   // 2.13: in place of the pads
     // pads + play 12..1168 x 792..856
     for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(20 + i * 112, 798, 108, 52);
@@ -496,11 +536,15 @@ void Panel::paint(Graphics& g) {
     g.setColour(well); g.fillRoundedRectangle(d, 8); g.setColour(line); g.drawRoundedRectangle(d, 8, 1);
     auto sp = proc.currentSound(); const auto& pr = shamanfx::presets()[(size_t) proc.currentPreset()];
     g.setFont(caps(9.0f)); g.setColour(dim);
+    if (proc.mySoundName.isNotEmpty()) {   // 2.14: a MY SOUND - its name, and the preset it grew from
+        g.drawText(String(CharPointer_UTF8("\xe2\x98\x85 MY SOUNDS \xe2\x80\xba FROM ")) + String(pr.name).toUpperCase(), d.reduced(12, 4).withHeight(12).toNearestInt(), Justification::centredLeft);
+        g.setFont(sansFont(15.0f)); g.setColour(gold); g.drawFittedText(proc.mySoundName, d.reduced(12, 4).withTrimmedTop(13).withTrimmedRight(96).toNearestInt(), Justification::centredLeft, 1); }
+    else {
     g.drawText(String(shamanfx::categoryName(pr.category)).toUpperCase() + String(CharPointer_UTF8(" \xe2\x80\xba ")) + String(shamanfx::familyName(pr.sp.family)).toUpperCase(),
                d.reduced(12, 4).withHeight(12).toNearestInt(), Justification::centredLeft);
     g.setFont(sansFont(15.0f)); g.setColour(gold);
     g.drawFittedText(String(pr.name) + (proc.favourites.count(proc.currentPreset()) ? String(CharPointer_UTF8("  \xe2\x99\xa5")) : String()),
-                     d.reduced(12, 4).withTrimmedTop(13).withTrimmedRight(96).toNearestInt(), Justification::centredLeft, 1);
+                     d.reduced(12, 4).withTrimmedTop(13).withTrimmedRight(96).toNearestInt(), Justification::centredLeft, 1); }
     g.setFont(monoFont(10.5f)); g.setColour(lav);
     g.drawText(ShamanFXProcessor::keyName(sp.key) + " " + String(roundToInt(sp.bpm)) + " BPM", d.reduced(12, 4).withTrimmedTop(13).toNearestInt(), Justification::centredRight);
     if (proc.rendering) { g.setColour(violet); g.fillEllipse(d.getRight() - 12, d.getY() + 6, 6, 6); }
@@ -602,7 +646,7 @@ void Panel::paint(Graphics& g) {
         if (oid.isEmpty() && fxSel != 0) st = {};
         g.setFont(sansFont(9.5f)); g.setColour(on ? lav : dim); g.drawText(st, 952, 434, 96, 18, Justification::centredLeft);
         if (fxSel == 0) { const float rv = proc.riseView.load();                       // RISE: progress bar under the button
-            Rectangle<float> pr(886, 524, 150, 6); g.setColour(well); g.fillRoundedRectangle(pr, 3);
+            Rectangle<float> pr(884, 538, 274, 5); g.setColour(well); g.fillRoundedRectangle(pr, 3);
             if (rv >= 0) { g.setColour(gold); g.fillRoundedRectangle(pr.withWidth(pr.getWidth() * jlimit(0.0f, 1.0f, rv)), 3); } } }
     section({ 874, 558, 294, 150 }, "VOICE", keysOn ? "keys = real notes" : "");
     section({ 874, 718, 294, 64 }, "EXPORT", "drag into Ableton");

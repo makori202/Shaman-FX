@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(ShamanFX VERSION 2.13.0)
+project(ShamanFX VERSION 2.14.0)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)

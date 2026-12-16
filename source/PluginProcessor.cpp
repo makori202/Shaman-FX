@@ -110,6 +110,10 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
     p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "fxduck_sc", 8 }, "FX Duck Sidechain", false));
     static const char* macroNames[8] = { "Macro 1 Filter", "Macro 2 Resonance", "Macro 3 Motion", "Macro 4 Drive", "Macro 5 Space", "Macro 6 Delay Throw", "Macro 7 Width", "Macro 8 Phaser" };
     for (int m = 0; m < 8; ++m) p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "macro" + String(m + 1), 8 }, macroNames[m], NormalisableRange<float>(0, 1), 0.0f, pct));
+    // 2.14 (version 9, appended): the rebuilt RISE - BUILD (filter sweep, level, noise, space), STUTTER (how much of the glitch), GAP before the drop
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "fxrise_build", 9 }, "FX Rise Build", NormalisableRange<float>(0, 1), 0.7f, pct));
+    p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "fxrise_stut", 9 }, "FX Rise Stutter", NormalisableRange<float>(0, 1), 0.6f, pct));
+    p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "fxrise_gap", 9 }, "FX Rise Gap", true));
     return { p.begin(), p.end() };
 }
 
@@ -171,6 +175,7 @@ shamanfx::FxParams ShamanFXProcessor::fxParams() const {
     f.duckOn = on("fxduck_on"); f.duckDepth = v("fxduck_depth"); f.duckRel = v("fxduck_rel");
     f.dlyDuck = v("fxdly_duck"); f.revPre = v("fxrev_pre"); f.revLowCut = v("fxrev_lowcut"); f.phaCenter = v("fxpha_center");   // 2.12
     static const int riseBars[] = { 2, 4, 8, 16 }; f.riseBars = riseBars[jlimit(0, 3, (int) v("fxrise_len"))]; f.risePitch = v("fxrise_pitch");
+    f.riseBuild = v("fxrise_build"); f.riseStut = v("fxrise_stut"); f.riseGap = on("fxrise_gap");                               // 2.14
     f.duckSc = on("fxduck_sc");                                                                                                  // 2.13
     // 2.13 MACROS: a macro turned up switches its effect on if it was off (from its own knobs' settings) and pushes it further
     const double m4 = v("macro4"), m5 = v("macro5"), m6 = v("macro6"), m8 = v("macro8");
@@ -200,7 +205,7 @@ shamanfx::SoundParams ShamanFXProcessor::padSound(int pad) const {   // pads pla
 }
 
 void ShamanFXProcessor::selectPreset(int index) {        // message thread
-    index = jlimit(0, shamanfx::numPresets() - 1, index);
+    index = jlimit(0, shamanfx::numPresets() - 1, index); mySoundName.clear();
     const auto& sp = shamanfx::presets()[(size_t) index].sp;
     appliedPreset = index;
     auto set = [this](const char* id, float plain) { if (auto* p = apvts.getParameter(id)) p->setValueNotifyingHost(p->convertTo0to1(plain)); };
@@ -623,6 +628,39 @@ File ShamanFXProcessor::exportFile(const String& legalName) {
     for (int n = 2; f.exists() && n < 10000; ++n) f = dir.getChildFile(base + " " + String(n) + ext);
     return f;
 }
+// 2.14 MY SOUNDS. A file holds the preset it came from and every parameter (so NEW NOTES / NEW SOUND, filter, envelopes, LFO, FX,
+// macros - all of it). Loading puts them back without re-selecting the preset (which would reset NEW NOTES / NEW SOUND to 0).
+File ShamanFXProcessor::mySoundsDir() {
+    auto dir = File::getSpecialLocation(File::userDocumentsDirectory).getChildFile("SHAMAN FX").getChildFile("My Sounds"); dir.createDirectory(); return dir; }
+Array<File> ShamanFXProcessor::mySounds() const {
+    auto a = mySoundsDir().findChildFiles(File::findFiles, false, "*.shamanfx");
+    std::sort(a.begin(), a.end(), [](const File& x, const File& y) { return x.getLastModificationTime() > y.getLastModificationTime(); });
+    return a; }
+File ShamanFXProcessor::saveMySound(const String& wanted) {
+    String name = wanted.trim(); if (name.isEmpty()) name = shamanfx::presets()[(size_t) currentPreset()].name;
+    auto f = mySoundsDir().getChildFile(File::createLegalFileName(name) + ".shamanfx");
+    for (int n = 2; f.exists() && n < 10000; ++n) f = mySoundsDir().getChildFile(File::createLegalFileName(name) + " " + String(n) + ".shamanfx");
+    XmlElement root("SHAMANFX_SOUND"); root.setAttribute("name", f.getFileNameWithoutExtension()); root.setAttribute("version", JucePlugin_VersionString);
+    root.setAttribute("preset", currentPreset()); root.setAttribute("presetName", shamanfx::presets()[(size_t) currentPreset()].name);
+    for (auto* prm : getParameters()) if (auto* r = dynamic_cast<RangedAudioParameter*>(prm)) {
+        if (r->getParameterID() == "fxrise_on") continue;                                     // a riser that is running is not part of the sound
+        auto* e = root.createNewChildElement("PARAM"); e->setAttribute("id", r->getParameterID()); e->setAttribute("value", (double) r->convertFrom0to1(r->getValue())); }
+    if (!root.writeTo(f)) return File();
+    mySoundName = f.getFileNameWithoutExtension(); return f; }
+bool ShamanFXProcessor::loadMySound(const File& f) {
+    auto xml = XmlDocument::parse(f); if (xml == nullptr || !xml->hasTagName("SHAMANFX_SOUND")) return false;
+    String presetName = xml->getStringAttribute("presetName"); int preset = xml->getIntAttribute("preset", 0);
+    if (presetName.isNotEmpty() && (preset < 0 || preset >= shamanfx::numPresets() || presetName != String(shamanfx::presets()[(size_t) preset].name)))
+        for (int i = 0; i < shamanfx::numPresets(); ++i) if (presetName == String(shamanfx::presets()[(size_t) i].name)) { preset = i; break; }   // found by name if the index moved
+    preset = jlimit(0, shamanfx::numPresets() - 1, preset);
+    loadingState = true;
+    if (auto* q = apvts.getParameter("preset")) q->setValueNotifyingHost(q->convertTo0to1((float) preset));
+    for (auto* e : xml->getChildWithTagNameIterator("PARAM")) {
+        const String id = e->getStringAttribute("id"); if (id == "preset" || id == "fxrise_on") continue;
+        if (auto* q = apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1((float) e->getDoubleAttribute("value"))); }
+    appliedPreset = preset; loadingState = false;
+    mySoundName = xml->getStringAttribute("name", f.getFileNameWithoutExtension());
+    previewWant = renderVersion.load() + 1; requestRender(); return true; }
 bool ShamanFXProcessor::loopWanted(int preset) const {      // LOOP applies to everything except transitions (a riser / impact IS its shape)
     if (apvts.getRawParameterValue("loop")->load() < 0.5f) return false;
     const int c = shamanfx::presets()[(size_t) jlimit(0, shamanfx::numPresets() - 1, preset)].category;

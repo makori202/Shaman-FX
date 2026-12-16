@@ -72,6 +72,12 @@ public:
     juce::File exportMidi();
     static juce::File exportFile(const juce::String& legalName);   // a new, never-overwritten file in Documents/SHAMAN FX/Exports                          // the current pattern as a .mid clip (nullptr file if none)
     std::atomic<bool> hasNotes { false };
+    // 2.14 MY SOUNDS: your own sounds - the preset + NEW NOTES / NEW SOUND + every knob, saved as a file in Documents/SHAMAN FX/My Sounds
+    static juce::File mySoundsDir();
+    juce::Array<juce::File> mySounds() const;          // newest first
+    juce::File saveMySound(const juce::String& name);  // returns the file (or File() if it failed)
+    bool loadMySound(const juce::File& f);
+    juce::String mySoundName;                          // the MY SOUND that is loaded right now ("" = a factory preset)
     int rootMidi() const;
     bool loopWanted(int preset) const;               // v2.8 LOOP on and the preset is not a transition
     std::pair<int, int> activeCounts() const { int a = 0, b = 0; for (auto& v : voices) a += v.active; for (auto& k : keyVoices) b += k.active; return { a, b }; }   // tools
@@ -100,7 +106,10 @@ private:
         while (r != w) { retireQ.slot[r % retireQ.slot.size()].reset(); ++r; } retireQ.r.store(r, std::memory_order_release); }
     void timerCallback() override { drainRetired();
         for (int k = 0; k < 8; ++k) { const float v = macroCc[(size_t) k].exchange(-1.0f);          // 2.13: a MiniLab knob moved -> the macro parameter (Ableton sees it)
-            if (v >= 0) if (auto* q = apvts.getParameter("macro" + juce::String(k + 1))) { q->beginChangeGesture(); q->setValueNotifyingHost(v); q->endChangeGesture(); } } }
+            if (v >= 0) if (auto* q = apvts.getParameter("macro" + juce::String(k + 1))) { q->beginChangeGesture(); q->setValueNotifyingHost(v); q->endChangeGesture(); } }
+        // 2.14: DRIVE TAPE / FOLD runs oversampled and delays the sound by 48 samples - tell Ableton, so its delay compensation lines it up with the kick
+        const bool os = apvts.getRawParameterValue("fxdrv_on")->load() > 0.5f && (int) apvts.getRawParameterValue("fxdrv_type")->load() != 2;
+        const int lat = os ? shamanfx::Os4::latency() : 0; if (lat != getLatencySamples()) setLatencySamples(lat); }
     std::array<std::atomic<float>, 8> macroCc;        // 2.13: latest MiniLab CC per macro (-1 = none), written by the audio thread
     std::vector<float> scLevel;                       // 2.13: sidechain level per sample of the current block
     std::array<double, 128> noteStartPpq {};          // 2.13: where each note really started (survives note-off / stop: Ableton sends note-off when you stop or jump)

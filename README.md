@@ -52,6 +52,12 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.14.0
+- MY SOUNDS: SAVE (header) keeps the sound as you hear it - preset, NEW NOTES / NEW SOUND seeds and every parameter - as a file in Documents/SHAMAN FX/My Sounds. "MY SOUNDS" is the first row of the CATEGORY list (newest first, click = load + preview, X = recycle bin, arrows / RANDOM step through them). Loading never re-selects the preset, so nothing is reset.
+- RISE rebuilt as a real build-up: grid-locked stutter of the strongest 1/16 of the bar before (no blind grab, no restarts inside a slot), smooth pitch climb read through band-limited copies (no aliasing grit), BUILD = resonant HP sweep + level +8 dB + noise layer following the sound + swelling wash, STUTTER mix, GAP = silent last half beat before the drop. New parameters (version 9, appended): fxrise_build, fxrise_stut, fxrise_gap.
+- DRIVE TAPE / FOLD reports its 48-sample oversampling latency to the host (Ableton delay compensation).
+- Tests: test_fxrack RISE grid / build / gap / aliasing; padsim mysound and staterecall (a saved Live set reopens with the same sound).
+
 ## 2.13.0
 - New sound engine (PsyGen upgrade: category-aware PSYCH layer without pitch wobble on organic sounds, PolyBLEP pulses, cleaner internal reverb, softer plucks/pads). Golden fingerprints regenerated on purpose; all 2,734 presets swept (no NaN, silence, clipping, DC, cut edges).
 - 8 MACROS (MiniLab mkII knobs 2-8 + 10, CC 74 71 76 77 93 73 75 18); a macro at 0 changes nothing.

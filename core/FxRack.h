@@ -1,10 +1,15 @@
 // SHAMAN FX - live FX rack (real time, every control smooth to automate in Ableton, nothing re-renders).
 // Order: RISE -> DRIVE -> PHASER -> DELAY -> REVERB -> DUCK. Each module has an ON switch; all OFF (and no tail left) = the sound passes
 // untouched (bit-exact).
-//  - RISE (2.12): press GO and the playing sound turns into an accelerating glitch riser over 2 / 4 / 8 / 16 bars, ending on the bar
-//          line: it repeats slices of the sound - 1/4, then 1/8, 1/16, 1/32, 1/64 - and every repeat is pitched higher than the one before
-//          (up to +PITCH semitones at the end). Starts on the next bar (or right away when pressed just after a bar line / transport
-//          stopped). Fresh material is grabbed every bar, so the riser follows what is playing.
+//  - RISE (2.14, rebuilt): press GO and the playing sound builds into the drop over 2 / 4 / 8 / 16 bars, ending on the bar line.
+//          Everything a producer moves by hand in a build-up moves together on one curve:
+//            STUTTER  - repeats of the strongest 1/16 of the bar before (not a blind grab), each repeat starts ON its grid slot
+//                       (1/4 -> 1/8 -> 1/16 -> 1/32 -> 1/64), climbs smoothly in pitch (up to PITCH semitones, no semitone steps) and is
+//                       read through band-limited copies of the sound (no grit when it reads fast);
+//            BUILD    - a resonant high-pass sweeping up, the level growing (+BUILD x 8 dB), a noise layer that follows the sound's own
+//                       level and opens up, and a wash of space that swells;
+//            GAP      - the last half beat goes silent so the drop hits clean.
+//          Starts on the next bar (or right away when pressed just after a bar line / transport stopped).
 //  - DRIVE: TAPE (tanh), FOLD (wave folder), CRUSH (bit depth + sample-rate reduction); level-matched, TONE low-pass (12 dB), MIX.
 //          2.12: TAPE and FOLD run 4x oversampled (Kaiser FIR), so the new harmonics no longer fold back as inharmonic grit.
 //  - PHASER: 6 all-pass stages swept by a tempo-synced LFO, CENTER (2.12), FEEDBACK (now soft-limited), MIX; L/R LFOs 90 degrees apart.
@@ -21,6 +26,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <climits>
 #include <vector>
 
 namespace shamanfx {
@@ -33,6 +39,7 @@ struct FxParams {
     bool duckOn = false; double duckDepth = 0.6, duckRel = 0.5;                                          // depth 0..1 (-0..-24 dB), release 0..1 of a beat
     bool duckSc = false;                                                                                 // 2.13: DUCK follows the sidechain (the real kick)
     int riseBars = 8; double risePitch = 12;                                                             // RISE: length, semitones at the end
+    double riseBuild = 0.7, riseStut = 0.6; bool riseGap = true;                                         // 2.14: BUILD (filter / level / noise / space), STUTTER mix, GAP before the drop
     bool anyOn() const { return drvOn || phaOn || dlyOn || revOn || duckOn; }
 };
 inline const char* drvTypeName(int t) { static const char* n[] = { "TAPE", "FOLD", "CRUSH" }; return n[std::clamp(t, 0, 2)]; }
@@ -75,6 +82,11 @@ public:
         for (int k = 0; k < 4; ++k) { const size_t n = std::max<size_t>(8, (size_t) (dif[k] * sr)); apM[k].assign(n, 0.0f); apS[k].assign(n, 0.0f); apPos[k] = 0; }
         pre[0].assign((size_t) (0.26 * sr) + 4, 0.0f); pre[1].assign(pre[0].size(), 0.0f); preW = 0;
         ring[0].assign((size_t) (8.0 * sr), 0.0f); ring[1].assign(ring[0].size(), 0.0f);
+        for (auto& lv : mip) for (auto& c : lv) c.assign(ring[0].size(), 0.0f);
+        for (int k = 0; k < 3; ++k) { const double fc = 0.21 / (double) (1 << k); for (int c = 0; c < 2; ++c) { mipF[k][c][0].lowpass(fc, 0.5412); mipF[k][c][1].lowpass(fc, 1.3066); } }
+        static const int cl[4] = { 1116, 1188, 1277, 1356 }, al[2] = { 556, 441 };
+        for (int c = 0; c < 2; ++c) { for (int k = 0; k < 4; ++k) washC[c][k].assign((size_t) ((cl[k] + 23 * c) * sr / 44100.0) + 1, 0.0f);
+                                      for (int k = 0; k < 2; ++k) washA[c][k].assign((size_t) ((al[k] + 23 * c) * sr / 44100.0) + 1, 0.0f); }
         osL.prepare(); osR.prepare();
         reset();
     }
@@ -83,7 +95,7 @@ public:
                    for (auto& c : pre) std::fill(c.begin(), c.end(), 0.0f); for (auto& c : ring) std::fill(c.begin(), c.end(), 0.0f);
                    for (auto& a : ap) a = {}; phaFbL = phaFbR = 0; holdL = holdR = 0; holdN = 0; dlyLpL = dlyLpR = dlyHpL = dlyHpR = 0; drvLp = {}; rIn = rOut = 1e-4; duckG = 1;
                    eDrv = ePha = eDly = eRev = eDuck = 0; dlyTail = revTail = 0; dlyEnv = 0; hp = {}; osL.reset(); osR.reset();
-                   riseState = 0; riseMix = 0; ringN = 0; fresh = true; dlyQuiet = 0; }
+                   riseState = 0; riseMix = 0; ringN = 0; fresh = true; dlyQuiet = 0; riseClear(); }
 
     // RISE control (audio thread): go = start (on the next bar), cancel = back to the dry sound
     void riseGo() { riseCmd = 1; }
@@ -129,48 +141,123 @@ private:
         sDlyT += (want - sDlyT) * at;      // delay time glides (tape-like) instead of clicking
         const double wp = std::clamp(p.revPre, 0.0, 250.0) * 0.001 * sr; sPre += (wp - sPre) * at;
     }
-    // ---- RISE
+    // ---- RISE (2.14)
+    struct Bq { double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+        void lowpass(double fc, double q) { const double w = 2 * M_PI * fc, al = std::sin(w) / (2 * q), cw = std::cos(w), a0 = 1 + al;
+            b0 = (1 - cw) / 2 / a0; b1 = (1 - cw) / a0; b2 = b0; a1 = -2 * cw / a0; a2 = (1 - al) / a0; }
+        double tick(double x) { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; } };
     std::array<std::vector<float>, 2> ring; uint64_t ringN = 0;
+    std::array<std::array<std::vector<float>, 2>, 3> mip;          // the sound low-passed at 0.21 / 0.105 / 0.053 x sr: read fast without aliasing
+    std::array<std::array<std::array<Bq, 2>, 2>, 3> mipF;
     int riseState = 0, riseCmd = 0; double riseStart = 0, riseLen = 32, riseU = 0, riseMix = 0, riseRate = 1;
-    int64_t riseSlice = -1, riseBar = -1; uint64_t capN = 0, capLen = 0, newCapN = 0, sliceN0 = 0; double sliceLenS = 0; bool capValid = false, dryNow = true, recording = false;
+    int64_t riseSlice = -1, riseBar = -1; uint64_t capN = 0, sliceN0 = 0; double sliceLenS = 0; bool capValid = false;
+    // the last 16 sixteenths: energy and where each starts (the strongest one becomes the stutter material)
+    std::array<double, 16> blkE {}; std::array<uint64_t, 16> blkN {}; int blkCount = 0; int64_t blkIdx = INT64_MIN; double blkAcc = 0; uint64_t blkStart = 0;
+    struct Svf { double ic1 = 0, ic2 = 0; double hp(double x, double g, double k) { const double a1 = 1 / (1 + g * (g + k)), v1 = a1 * (ic1 + g * (x - ic2)), v2 = ic2 + g * v1;
+        ic1 = 2 * v1 - ic1; ic2 = 2 * v2 - ic2; return x - k * v1 - v2; } };
+    std::array<Svf, 2> riseHp {}; double nLpL = 0, nLpR = 0, envLvl = 0, gapG = 1; uint32_t nseed = 0x9e3779b9u;
+    std::array<std::array<std::vector<float>, 4>, 2> washC; std::array<std::array<std::vector<float>, 2>, 2> washA;
+    std::array<std::array<size_t, 4>, 2> washCi {}; std::array<std::array<size_t, 2>, 2> washAi {}; std::array<std::array<double, 4>, 2> washLp {};
+    void riseClear() { for (auto& lv : mip) for (auto& c : lv) std::fill(c.begin(), c.end(), 0.0f);
+        for (auto& k : mipF) for (auto& c : k) for (auto& q : c) { q.z1 = q.z2 = 0; }
+        for (auto& c : washC) for (auto& v : c) std::fill(v.begin(), v.end(), 0.0f); for (auto& c : washA) for (auto& v : c) std::fill(v.begin(), v.end(), 0.0f);
+        washLp = {}; riseHp = {}; nLpL = nLpR = envLvl = 0; gapG = 1; blkCount = 0; blkIdx = INT64_MIN; blkAcc = 0; capValid = false; }
     double riseSliceBeats(double u) const { return u < 0.5 ? 1.0 : u < 0.75 ? 0.5 : u < 0.875 ? 0.25 : u < 0.9375 ? 0.125 : 0.0625; }
+    double riseSemis(const FxParams& p, double u) const { return std::clamp(p.risePitch, 0.0, 36.0) * std::pow(std::clamp(u, 0.0, 1.0), 1.3); }
+    static double hermite(const std::vector<float>& v, double pos) {
+        const size_t n = v.size(); const int64_t i = (int64_t) std::floor(pos); const double f = pos - (double) i;
+        auto at = [&](int64_t k) { return (double) v[(size_t) (((k % (int64_t) n) + (int64_t) n) % (int64_t) n)]; };
+        const double y0 = at(i - 1), y1 = at(i), y2 = at(i + 1), y3 = at(i + 2);
+        const double c1 = 0.5 * (y2 - y0), c2 = y0 - 2.5 * y1 + 2 * y2 - 0.5 * y3, c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+        return ((c3 * f + c2) * f + c1) * f + y1; }
+    double readMat(int ch, double pos, double rate) const {        // pos = absolute ring position; rate picks the band-limited copy
+        const double lv = std::clamp(std::log2(std::max(1.0, rate)) + (rate > 1.0001 ? 0.5 : 0.0), 0.0, 3.0); const int i = std::min(2, (int) lv); const double f = lv - i;   // half a step early: nothing above the new Nyquist survives
+        auto src = [&](int k) -> const std::vector<float>& { return k == 0 ? ring[(size_t) ch] : mip[(size_t) (k - 1)][(size_t) ch]; };
+        const double a = hermite(src(i), pos); return f < 1e-6 ? a : a + (hermite(src(i + 1), pos) - a) * f; }
+    void pickMaterial(double S, double rateEnd, double bpm) {      // the strongest sixteenth of the last bar that has enough sound after it
+        if (blkCount == 0) { capValid = false; return; }
+        const double need = (S * rateEnd + 0.02) * 60.0 / std::max(20.0, bpm) * sr; double best = -1; int bi = -1;
+        for (int j = 0; j < blkCount; ++j) { const int k = (int) ((blkIdx - 1 - j) & 15);
+            if ((double) (ringN - blkN[(size_t) k]) < need) continue;                   // too close to now: the repeat would run out of sound
+            const int kp = (int) ((blkIdx - 2 - j) & 15); const double prev = j + 1 < blkCount ? blkE[(size_t) kp] : blkE[(size_t) k];
+            const double sc = blkE[(size_t) k] + 2.0 * std::max(0.0, blkE[(size_t) k] - prev);   // loud, and better still: a hit
+            if (sc > best) { best = sc; bi = k; } }
+        if (bi < 0 || best <= 1e-9) { capValid = false; return; }
+        capN = blkN[(size_t) bi]; capValid = true; }
+    double wash(int c, double x) {
+        double o = 0; for (int k = 0; k < 4; ++k) { auto& v = washC[(size_t) c][(size_t) k]; auto& i = washCi[(size_t) c][(size_t) k]; const double y = v[i];
+            washLp[(size_t) c][(size_t) k] += (y - washLp[(size_t) c][(size_t) k]) * 0.6; v[i] = (float) (x + washLp[(size_t) c][(size_t) k] * 0.84); i = (i + 1) % v.size(); o += y; }
+        for (int k = 0; k < 2; ++k) { auto& v = washA[(size_t) c][(size_t) k]; auto& i = washAi[(size_t) c][(size_t) k]; const double b = v[i]; v[i] = (float) (o + b * 0.5); o = b - o * 0.5; i = (i + 1) % v.size(); }
+        return o * 0.25; }
     void rise(double& L, double& R, const FxParams& p, double beat, double bpm, bool stopped) {
-        const size_t rn = ring[0].size(); ring[0][ringN % rn] = (float) L; ring[1][ringN % rn] = (float) R;
+        const size_t rn = ring[0].size(), wi = ringN % rn; ring[0][wi] = (float) L; ring[1][wi] = (float) R;
+        for (int k = 0; k < 3; ++k) { const double xl = k == 0 ? L : mip[(size_t) (k - 1)][0][wi], xr = k == 0 ? R : mip[(size_t) (k - 1)][1][wi];
+            mip[(size_t) k][0][wi] = (float) mipF[k][0][1].tick(mipF[k][0][0].tick(xl)); mip[(size_t) k][1][wi] = (float) mipF[k][1][1].tick(mipF[k][1][0].tick(xr)); }
+        {   const int64_t b16 = (int64_t) std::floor(beat * 4.0 + 1e-9);                            // sixteenth blocks on the grid
+            if (b16 != blkIdx) { if (blkIdx != INT64_MIN && ringN > blkStart) { const int k = (int) (blkIdx & 15); blkE[(size_t) k] = blkAcc / (double) (ringN - blkStart); blkN[(size_t) k] = blkStart; blkCount = std::min(16, blkCount + 1); }
+                if (blkIdx != INT64_MIN && b16 != blkIdx + 1) blkCount = 0;                           // the song jumped: the history is not the bar before any more
+                blkIdx = b16; blkAcc = 0; blkStart = ringN; }
+            blkAcc += L * L + R * R; }
         if (riseCmd == 1) { riseCmd = 0; riseLen = 4.0 * std::max(1, p.riseBars); const double f = beat - 4.0 * std::floor(beat / 4.0);
             riseStart = stopped ? beat : f < 0.125 ? beat - f : beat - f + 4.0;   // on the bar line (transport stopped: right now)
-            riseState = 1; riseSlice = -1; riseBar = -1; capValid = false; recording = false; }
+            riseState = 1; riseSlice = -1; riseBar = -1; capValid = false;
+            for (auto& c : washC) for (auto& v : c) std::fill(v.begin(), v.end(), 0.0f); for (auto& c : washA) for (auto& v : c) std::fill(v.begin(), v.end(), 0.0f);
+            washLp = {}; riseHp = {}; nLpL = nLpR = 0; gapG = 1; }
         if (riseCmd == 2) { riseCmd = 0; riseState = 0; }
         if (riseState == 1 && beat >= riseStart) riseState = 2;
         if (riseState == 2 && beat < riseStart - 0.05) riseState = 0;              // the song jumped back (loop / relocate): stop
+        const double spb = 60.0 / std::max(20.0, bpm) * sr;
         if (riseState == 2) {
             riseU = (beat - riseStart) / riseLen;
             if (riseU >= 1.0) riseState = 0;                                          // the drop: back to the dry sound
             else { const double S = riseSliceBeats(riseU), t = beat - riseStart;
                 const int64_t k = (int64_t) std::floor(t / S + 1e-9), bar = (int64_t) std::floor(t / 4.0 + 1e-9);
-                if (k != riseSlice) { riseSlice = k; sliceN0 = ringN; sliceLenS = S * 60.0 / std::max(20.0, bpm) * sr;
-                    // a recording that is complete becomes the material (only on a slice edge - never a jump inside a slice)
-                    if (recording && (double) (ringN - newCapN) >= sliceCapS - 2) { capN = newCapN; capLen = (uint64_t) std::max(1.0, sliceCapS); capValid = true; recording = false; }
-                    if (bar != riseBar) { riseBar = bar; newCapN = ringN; sliceCapS = sliceLenS; recording = true; }   // every bar: grab fresh material
-                    dryNow = !capValid;                                           // the very first slice plays the sound itself
-                    const double semis = std::round(std::clamp(p.risePitch, 0.0, 36.0) * riseU);   // every repeat higher than the last
-                    riseRate = std::pow(2.0, semis / 12.0); }
+                if (k != riseSlice) { riseSlice = k; sliceN0 = ringN; sliceLenS = S * spb;
+                    if (bar != riseBar) { riseBar = bar; pickMaterial(S, std::pow(2.0, riseSemis(p, std::min(1.0, (4.0 * (double) (bar + 1)) / riseLen)) / 12.0), bpm); }
+                    riseRate = std::pow(2.0, riseSemis(p, (double) k * S / riseLen) / 12.0); }   // each repeat a little higher than the one before - smooth, no semitone steps
             }
         }
-        const double tgt = riseState == 2 && !dryNow ? 1.0 : 0.0;
+        const double tgt = riseState == 2 ? 1.0 : 0.0;
         riseMix += (tgt - riseMix) * (1 - std::exp(-1 / (0.004 * sr)));
         if (riseMix < 1e-5 && riseState != 2) riseMix = 0;
-        if (riseMix > 0 && capValid) {
-            const double pos = (double) (ringN - sliceN0) * riseRate, len = std::min((double) capLen, sliceLenS);
-            const double ph = std::fmod(pos, std::max(1.0, len));
-            const double fadeN = std::max(8.0, 0.0015 * sr), w = std::min({ 1.0, ph / fadeN, (len - ph) / fadeN, ((double) (ringN - sliceN0) + 1) / fadeN,
-                                                                             (sliceLenS - (double) (ringN - sliceN0)) / fadeN });
-            const double rp = (double) capN + ph; const uint64_t i0 = (uint64_t) rp; const double fr = rp - (double) i0;
-            const double a = ring[0][i0 % rn] * (1 - fr) + ring[0][(i0 + 1) % rn] * fr, b = ring[1][i0 % rn] * (1 - fr) + ring[1][(i0 + 1) % rn] * fr;
-            const double g = std::max(0.0, w);
-            L += (a * g - L) * riseMix; R += (b * g - R) * riseMix; }
+        if (riseMix > 0) {
+            const double u = std::clamp(riseU, 0.0, 1.0), build = std::clamp(p.riseBuild, 0.0, 1.0), u2 = u * u;
+            double xl = L, xr = R;
+            // STUTTER: the repeat starts on its slot and is cut with a short fade at the slot's end (never restarts inside the slot)
+            const double stut = std::clamp(p.riseStut, 0.0, 1.0);
+            if (stut > 0 && capValid) {
+                const double e = (double) (ringN - sliceN0), pos = e * riseRate, avail = (double) (ringN - capN) - 4.0;
+                const double fi = std::max(4.0, 0.0003 * sr), fo = std::max(8.0, 0.002 * sr);   // a very short fade in: the hit keeps its attack
+                const double w = std::clamp(std::min({ (e + 1) / fi, (sliceLenS - e) / fo, (avail - pos) / (fo * riseRate) }), 0.0, 1.0);
+                const double rp = (double) capN + pos;
+                const double sl = readMat(0, rp, riseRate) * w, sr2 = readMat(1, rp, riseRate) * w;
+                xl += (sl - xl) * stut; xr += (sr2 - xr) * stut; }
+            // level of the sound (for the noise layer to sit with it)
+            envLvl += (0.5 * (std::abs(L) + std::abs(R)) - envLvl) * (1 - std::exp(-1 / (0.05 * sr)));
+            // NOISE: white noise that opens up from dark to bright, following the sound's own level
+            {   const double na = build * 0.55 * u2 * std::max(envLvl, 0.02);
+                if (na > 1e-7) { auto rnd = [this] { nseed = nseed * 1664525u + 1013904223u; return (double) (int32_t) nseed / 2147483648.0; };
+                    const double c = 1 - std::exp(-2 * M_PI * (1500.0 * std::pow(10.0, u)) / sr);   // 1.5 kHz -> 15 kHz
+                    nLpL += (rnd() - nLpL) * c; nLpR += (rnd() - nLpR) * c; xl += nLpL * na * 1.7; xr += nLpR * na * 1.7; } }
+            // FILTER: resonant high-pass sweeping up (20 Hz -> up to ~2 kHz), the resonance growing with it
+            {   const double fc = 20.0 * std::pow(std::max(1.0, 20.0 + 1980.0 * build) / 20.0, u2), g = std::tan(M_PI * std::min(fc, 0.45 * sr) / sr);
+                const double q = 0.707 + 2.0 * build * u2, kk = 1.0 / q;
+                xl = riseHp[0].hp(xl, g, kk); xr = riseHp[1].hp(xr, g, kk); }
+            // LEVEL: grows into the drop
+            {   const double gdb = 8.0 * build * std::pow(u, 1.5), gl = std::pow(10.0, gdb / 20.0); xl *= gl; xr *= gl; }
+            // SPACE: a wash that swells
+            {   const double ws = build * 0.9 * u2; if (ws > 1e-5) { const double m = 0.5 * (xl + xr); xl += wash(0, m * ws) * 1.0; xr += wash(1, m * ws) * 1.0; } }
+            // GAP: the last half beat goes silent - the drop hits clean
+            {   const bool inGap = p.riseGap && riseState == 2 && (beat - riseStart) >= riseLen - 0.5; const double gt = inGap ? 0.0 : 1.0;
+                if (riseState == 2) gapG += (gt - gapG) * (1 - std::exp(-1 / (0.004 * sr)));     // after the drop it stays put: the fade goes from silence to the dry sound
+                xl *= gapG; xr *= gapG; }
+            // soft ceiling: the build gets louder without clipping
+            auto soft = [](double x) { const double a = std::abs(x); return a < 0.8 ? x : std::copysign(0.8 + 0.2 * std::tanh((a - 0.8) / 0.2), x); };
+            xl = soft(xl); xr = soft(xr);
+            L += (xl - L) * riseMix; R += (xr - R) * riseMix; }
+        else gapG = 1;
         ++ringN;
     }
-    double sliceCapS = 0;
     // ---- DRIVE
     struct Lp2 { double a = 0, b = 0, c = 0, d = 0; } drvLp; double holdL = 0, holdR = 0, rIn = 1e-4, rOut = 1e-4; int holdN = 0; Os4 osL, osR; std::array<double, 64> ddL {}, ddR {}; size_t ddPos = 0;
     void drive(double& L, double& R, const FxParams& p) {

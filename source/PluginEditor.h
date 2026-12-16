@@ -86,7 +86,9 @@ private:
     struct FxModule { juce::String name, onId; std::vector<juce::Component*> controls; };
     std::vector<FxModule> fxMods; int fxSel = 3; float lastRiseView = -1; bool lastHasNotes = false;
     static constexpr int numFx = 7;
-    std::array<juce::TextButton, numFx> fxRow, fxPower; juce::TextButton fxFreeze { "FREEZE" }, riseGo { "RISE" }, fxDuckSc { "SIDECHAIN" };
+    std::array<juce::TextButton, numFx> fxRow, fxPower; juce::TextButton fxFreeze { "FREEZE" }, riseGo { "RISE" }, fxDuckSc { "SIDECHAIN" }, fxRiseGap { "GAP" };
+    // 2.14 MY SOUNDS: SAVE in the header, the list at the top of the CATEGORY column (rows < 0 in visiblePresets = mine[-row-1])
+    juce::TextButton saveBtn { "SAVE" }; juce::Array<juce::File> mine; std::unique_ptr<juce::AlertWindow> saveWin; void saveMine(); void deleteMine(int i);
     // 2.13: MACROS - 8 knobs (MiniLab mkII knobs 2-8 and 10) shown in place of the pads row
     juce::TextButton macrosBtn { "MACROS" }; std::vector<std::unique_ptr<Knob>> macroKnobs; bool showMacros = false; void setMacrosShown(bool on);
     std::vector<std::unique_ptr<Knob>> fxKnobs; juce::ComboBox fxDrvType, fxPhaRate, fxDlyTime, fxRiseLen;

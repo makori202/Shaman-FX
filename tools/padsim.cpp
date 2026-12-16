@@ -145,6 +145,40 @@ int main(int argc, char** argv) {
         double tail = 0; for (size_t k = (size_t) (0.5 * sr); k < w.size(); ++k) tail += (double) w[k] * w[k];
         check(tail > 1e-4, "MACRO 5 SPACE switches the reverb on: a tail after STOP (" + String(10 * std::log10(tail + 1e-30), 1) + " dB)");
         printf(fails ? "%d MACRO CHECK(S) FAILED\n" : "ALL MACRO CHECKS PASSED\n", fails); return fails ? 1 : 0; }
+    if (argc > 1 && String(argv[1]) == "staterecall") {   // an Ableton project saved with NEW NOTES / NEW SOUND and tweaks reopens with the same sound
+        auto set = [&](ShamanFXProcessor& q, const char* id, float v) { if (auto* x = q.apvts.getParameter(id)) x->setValueNotifyingHost(x->convertTo0to1(v)); };
+        auto waitR = [&](ShamanFXProcessor& q) { for (int t = 0; t < 600; ++t) { std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!q.rendering.load() && q.mainReady()) break; } std::this_thread::sleep_for(std::chrono::milliseconds(300)); };
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        p.selectPreset(find("Acid Arp Goa")); runFor(0.1, nullptr); waitR(p);
+        set(p, "patternvar", 37); set(p, "soundvar", 12); set(p, "cutoff", 2500.0f); set(p, "psych", 0.8f); runFor(0.1, nullptr); waitR(p);
+        auto a = p.mainCopy(); MemoryBlock mb; p.getStateInformation(mb);
+        ShamanFXProcessor q; q.setPlayConfigDetails(0, 2, sr, bs); q.prepareToPlay(sr, bs); q.setStateInformation(mb.getData(), (int) mb.getSize());
+        { AudioBuffer<float> b(2, bs); MidiBuffer m; for (int i = 0; i < 10; ++i) q.processBlock(b, m); } waitR(q);
+        auto b = q.mainCopy(); double d = 0, e = 0; const size_t n = std::min(a->size(), b->size());
+        for (size_t k = 0; k < n; ++k) { d += (double) (a->L[k] - b->L[k]) * (a->L[k] - b->L[k]); e += (double) a->L[k] * a->L[k]; }
+        const bool same = a->size() == b->size() && d <= e * 1e-12;
+        printf("%s reopened project: preset %d/%d, NEW NOTES %d, NEW SOUND %d, cutoff %.0f - sound difference %.0f dB\n", same ? "ok:  " : "FAIL:", p.currentPreset(), q.currentPreset(),
+               (int) q.apvts.getRawParameterValue("patternvar")->load(), (int) q.apvts.getRawParameterValue("soundvar")->load(), q.apvts.getRawParameterValue("cutoff")->load(), 10 * std::log10(d / (e + 1e-30) + 1e-30));
+        return same ? 0 : 1; }
+    if (argc > 1 && String(argv[1]) == "mysound") {   // 2.14 SAVE -> MY SOUNDS: save a tweaked sound, browse away, load it back = the same sound
+        auto set = [&](const char* id, float v) { if (auto* x = p.apvts.getParameter(id)) x->setValueNotifyingHost(x->convertTo0to1(v)); };
+        auto waitR = [&]() { for (int t = 0; t < 600; ++t) { runFor(0.02, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; } std::this_thread::sleep_for(std::chrono::milliseconds(300)); runFor(0.05, nullptr); };
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        p.selectPreset(find("Acid Arp Goa")); waitR();
+        set("patternvar", 37); set("soundvar", 12); set("cutoff", 2500.0f); set("psych", 0.8f); set("fxrise_build", 0.3f); waitR();
+        auto a = p.mainCopy(); const auto f = p.saveMySound("Test Sound Boni");
+        int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        check(f.existsAsFile() && p.mySounds().contains(f), "SAVE writes " + f.getFullPathName() + " and it is listed in MY SOUNDS (newest first: " + String(p.mySounds().indexOf(f)) + ")");
+        p.selectPreset(find("Space Pad Deep")); waitR();
+        check(p.mySoundName.isEmpty(), "browsing to a factory preset leaves MY SOUNDS");
+        check(p.loadMySound(f), "load it back"); waitR();
+        auto b = p.mainCopy(); double d = 0, e = 0; const size_t n = std::min(a->size(), b->size());
+        for (size_t k = 0; k < n; ++k) { d += (double) (a->L[k] - b->L[k]) * (a->L[k] - b->L[k]); e += (double) a->L[k] * a->L[k]; }
+        check(a->size() == b->size() && d <= e * 1e-12, "the loaded sound is the saved one: difference " + String(10 * std::log10(d / (e + 1e-30) + 1e-30), 0) + " dB, NEW NOTES "
+              + String((int) p.apvts.getRawParameterValue("patternvar")->load()) + ", NEW SOUND " + String((int) p.apvts.getRawParameterValue("soundvar")->load())
+              + ", cutoff " + String(p.apvts.getRawParameterValue("cutoff")->load(), 0) + ", RISE BUILD " + String(p.apvts.getRawParameterValue("fxrise_build")->load(), 2) + ", name '" + p.mySoundName + "'");
+        f.deleteFile();
+        printf(fails ? "\n%d MY SOUNDS CHECK(S) FAILED\n" : "\nALL MY SOUNDS CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "rise") {    // 2.12 RISE in the plugin: the GO button and the automatable "FX Rise Go"
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
