@@ -3243,11 +3243,14 @@ private:
     }
     Stereo finish() {
         // ear candy sits above kick & bass (250 Hz); risers 150 Hz; booms and sub drops keep their low end
-        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110, 120, 150, 90, 110, 45 };   // per category: keep clear of kick & bass
+        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110, 120, 150, 90, 110, 45, 70 };   // per category: keep clear of kick & bass
+        static_assert(sizeof(catHp) / sizeof(catHp[0]) == NumCategories, "one high-pass per category");   // 2.15: a new category without its entry read past the end
         double hpf = keepsLowEnd(p.family) ? 25 : catHp[categoryOf(p.family)];
         switch (p.family) {   // sounds whose body lives low (they get the SUB/low end on purpose)
             case BullfrogBass: hpf = 80; break; case ThunderRoll: case VoidRumble: hpf = 35; break; case HeartbeatSub: hpf = 45; break;
-            case DeepCurrent: hpf = 50; break; case LionRoar: hpf = 60; break; case ElephantTrumpet: hpf = 90; break; case HullGroans: hpf = 60; break; default: break; }
+            case DeepCurrent: hpf = 50; break; case LionRoar: hpf = 60; break; case ElephantTrumpet: hpf = 90; break; case HullGroans: hpf = 60; break;
+            case A2LionRoar: case A2ElephantTrumpet: case A2AlligatorBellow: case A2Bittern: case A2Humpback: case A2BearGrowl: case A2RedDeerRoar: hpf = 40; break;   // 2.15: big bodies keep their low end
+            default: break; }
         Biquad hl = Biquad::hp(hpf, sr), hr = Biquad::hp(hpf, sr), hl2 = Biquad::hp(hpf, sr), hr2 = Biquad::hp(hpf, sr);
         double tc = 3000 * std::pow(16000.0 / 3000.0, p.tone); Biquad tl = Biquad::lp(tc, sr), tr = Biquad::lp(tc, sr);
         for (size_t i = 0; i < N; ++i) { L[i] = tl(hl2(hl(L[i]))); R[i] = tr(hr2(hr(R[i]))); }
