@@ -52,6 +52,9 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.14.2
+- DRAG MIDI of a riser / downlifter / transition: the key no longer cuts the quiet opening of the sound (only hits are trimmed so they speak at once). A 16-bar riser played from MIDI used to slide ~2.5 bars early and end around bar 13; now it follows the DRAG WAV bar for bar.
+
 ## 2.14.1
 - START / END markers on the SOURCE waveform (like Simpler): drag the gold S / E flags, double-click = whole sound. The marked part is what PLAY, the keys, DRAG WAV (still whole bars, silence after the part) and DRAG MIDI use. New parameters (version 10, appended): sstart, send.
 - ONE SHOT + PLAY BY KEYS: a 2-bar note on a 2-bar sound plays it once. A sound longer than a bar no longer restarts by itself when the note is as long as the sound (it repeats only when a key is held past the whole length); a hit no longer plays on into the engine's echo tail past the sound's length; a looping (long) key ends at the sound's length after the note-off instead of looping on.

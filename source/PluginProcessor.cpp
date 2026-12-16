@@ -328,7 +328,9 @@ void ShamanFXProcessor::run() {
 // key is ready the nearest rendered one stands in.
 ShamanFXProcessor::KeyBuf ShamanFXProcessor::makeKeyNote(shamanfx::Stereo&& h, int note, double sr, double barSec, bool oneShot, bool whole, size_t soundLen) {
     size_t a = 0, b = h.size(); const float th = 0.003f;
-    while (a < b && std::abs(h.L[a]) < th && std::abs(h.R[a]) < th) ++a;
+    // the quiet start is cut only for hits (so they speak at once); a whole transition (riser / downlifter) keeps it - its quiet opening IS
+    // the sound, and cutting it shifted the whole riser earlier, so a 16-bar riser from DRAG MIDI ended ~2.5 bars before the clip (2.14.2)
+    if (!whole) while (a < b && std::abs(h.L[a]) < th && std::abs(h.R[a]) < th) ++a;
     while (b > a && std::abs(h.L[b - 1]) < th * 0.3f && std::abs(h.R[b - 1]) < th * 0.3f) --b;
     if (b <= a + 64) return nullptr;
     auto k = std::make_shared<KeyNote>(); k->note = note; k->oneShot = oneShot; k->whole = whole; k->soundLen = soundLen;
