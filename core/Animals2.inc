@@ -14,7 +14,7 @@
         double f2 = 1, f3 = 1;                                     // fine tune of formants 2 and 3
     };
     std::vector<double> vox(const Vx& v) {
-        std::vector<double> s(at(v.dur)); const size_t n = s.size(); if (n < 16) return s;
+        std::vector<double> s(atR(v.dur)); const size_t n = s.size(); if (n < 16) return s;
         SVF fm[5], tilt, air; double ph = 0, ph2 = 0, jit = 0, jitT = 0, shim = 0, shimT = 0, rad = 0, pk = 0;
         const double jc = 1 - std::exp(-1 / (std::max(0.5, v.jitMs) * 0.001 * sr)), fast = 1 - std::exp(-1 / (0.0008 * sr));
         int cnt = 0; const int upd = std::max(1, (int)(sr * 0.001));
@@ -48,7 +48,7 @@
         double ampB = 0, harm = 0.1, trillHz = 0, trillSt = 0, amHz = 0, amDep = 0, breath = 0.03, rasp = 0;
     };
     std::vector<double> syr(const Sy& v) {
-        std::vector<double> s(at(v.dur)); const size_t n = s.size(); if (n < 16) return s;
+        std::vector<double> s(atR(v.dur)); const size_t n = s.size(); if (n < 16) return s;
         double ph = 0, phb = 0, r = 0; SVF tr;
         for (size_t i = 0; i < n; ++i) {
             const double x = (double)i / n, t = i / sr;
@@ -65,7 +65,7 @@
     }
     // carrier tone gated into pulses (pulseMs long, every periodMs), `count` pulses
     std::vector<double> pulses(double carrier, double pulseMs, double periodMs, int count, double harm, double noiseMix, double glide = 0) {
-        const double dur = (count - 1) * periodMs * 0.001 + pulseMs * 0.001 + 0.01; std::vector<double> s(at(dur)); double ph = 0; SVF bp;
+        const double dur = (count - 1) * periodMs * 0.001 + pulseMs * 0.001 + 0.01; std::vector<double> s(atR(dur)); double ph = 0; SVF bp;
         for (size_t i = 0; i < s.size(); ++i) {
             const double t = i / sr, ms = t * 1000.0; const int k = (int)(ms / periodMs); const double inP = ms - k * periodMs;
             const double f = carrier * (1 + glide * (inP / pulseMs - 0.5)); ph += 2 * M_PI * f / sr;
@@ -75,6 +75,9 @@
         }
         normPeak(s, 0.8); return s;
     }
+    // a buffer length rounded (not truncated): a duration like 0.3 - 0.12 x 0.5 must give the same number of samples - and so draw the same
+    // random numbers - on every compiler and CPU (one sample more shifted the noise of everything after it)
+    size_t atR(double sec) const { return (size_t) std::max(0LL, std::llround(sec * sr)); }
     static void normPeak(std::vector<double>& s, double to) { double pk = 0; for (double v : s) pk = std::max(pk, std::abs(v)); if (pk > 1e-9) for (double& v : s) v *= to / pk; }
     double rp(double a, double b) { return a + (b - a) * rnd(); }
     static double env(double x, double a, double r) { return x < a ? x / a : x > 1 - r ? std::max(0.0, (1 - x) / r) : 1.0; }
@@ -347,7 +350,7 @@
     void a2FlockTakeoff() { // a flock bursting up: wingbeats (8-15 a second) from many birds, a few alarm calls, moving across
         const int birds = 8 + (int)(12 * ps());
         for (int b = 0; b < birds; ++b) { const double rate = 8 + 7 * rnd(), t0 = b == 0 ? 0.005 : rnd() * total() * 0.35, dur = std::min(total() - t0, 0.8 + 1.4 * rnd()), p0 = rnd(), p1 = rnd(), fc = (500 + 1200 * rnd()) * om_();
-            std::vector<double> s(at(dur)); SVF f, g;
+            std::vector<double> s(atR(dur)); SVF f, g;
             for (size_t i = 0; i < s.size(); ++i) { const double t = i / sr, x = t / dur, ph = std::fmod(t * rate, 1.0), flap = std::pow(std::sin(M_PI * ph), 8);
                 s[i] = (f.band(noise(), fc * (1 + 0.6 * flap), 1.2, sr) + 0.4 * g.band(noise(), fc * 3, 2, sr)) * flap * std::pow(1 - x, 0.8) * std::min(1.0, x * 20); }
             normPeak(s, 0.8); panAdd(s, t0, p0 + (p1 - p0) * 0.5, 0.5); }
@@ -439,7 +442,7 @@
                 v.f0 = [=](double x) { return f0 * (1 + 0.2 * bell(x)); }; v.amp = [](double x) { return env(x, 0.12, 0.3) * (0.7 + 0.3 * std::sin(2 * M_PI * 7 * x)); }; panAdd(vox(v), t, pan, 1.0); t += v.dur + 0.6; } });
         a2done(0.4, 0.1); }
     void a2SnakeRattle() {  // a rattlesnake: segments clicking 50-90 times a second, swelling and fading, with a hiss
-        spread(0.35, 3.0, [&](double t, double pan, int) { const double d = 1.5 + 1.5 * rnd(), rate = (50 + 40 * rnd()) * std::sqrt(om_()); std::vector<double> s(at(d)); SVF hp; double ph = 0;
+        spread(0.35, 3.0, [&](double t, double pan, int) { const double d = 1.5 + 1.5 * rnd(), rate = (50 + 40 * rnd()) * std::sqrt(om_()); std::vector<double> s(atR(d)); SVF hp; double ph = 0;
             for (size_t i = 0; i < s.size(); ++i) { const double x = (double)i / s.size(); ph += rate * (0.9 + 0.2 * x) / sr; const double fr = ph - std::floor(ph), click = std::exp(-fr * 40);
                 s[i] = (noise() - hp.low(noise(), 2500, 0.7, sr)) * click * env(x, 0.15, 0.2) + 0.08 * noise() * env(x, 0.3, 0.3); }
             normPeak(s, 0.8); panAdd(s, t, pan, 0.8); });
