@@ -52,6 +52,12 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.14.1
+- START / END markers on the SOURCE waveform (like Simpler): drag the gold S / E flags, double-click = whole sound. The marked part is what PLAY, the keys, DRAG WAV (still whole bars, silence after the part) and DRAG MIDI use. New parameters (version 10, appended): sstart, send.
+- ONE SHOT + PLAY BY KEYS: a 2-bar note on a 2-bar sound plays it once. A sound longer than a bar no longer restarts by itself when the note is as long as the sound (it repeats only when a key is held past the whole length); a hit no longer plays on into the engine's echo tail past the sound's length; a looping (long) key ends at the sound's length after the note-off instead of looping on.
+- ONE SHOT ignores "all notes off" (sent by Ableton e.g. while you edit notes in a playing clip): the sound plays out. STOP / transport stop still stop everything.
+- padsim: oneshotclip, markers.
+
 ## 2.14.0
 - MY SOUNDS: SAVE (header) keeps the sound as you hear it - preset, NEW NOTES / NEW SOUND seeds and every parameter - as a file in Documents/SHAMAN FX/My Sounds. "MY SOUNDS" is the first row of the CATEGORY list (newest first, click = load + preview, X = recycle bin, arrows / RANDOM step through them). Loading never re-selects the preset, so nothing is reset.
 - RISE rebuilt as a real build-up: grid-locked stutter of the strongest 1/16 of the bar before (no blind grab, no restarts inside a slot), smooth pitch climb read through band-limited copies (no aliasing grit), BUILD = resonant HP sweep + level +8 dB + noise layer following the sound + swelling wash, STUTTER mix, GAP = silent last half beat before the drop. New parameters (version 9, appended): fxrise_build, fxrise_stut, fxrise_gap.

@@ -324,6 +324,51 @@ int main(int argc, char** argv) {
           (void) srL; check(std::fabs(12 * std::log2(cw / cl)) < 3, "DRAG WAV with the filter at 1.2 kHz sounds like PLAY: brightness " + String(cw, 0) + " vs " + String(cl, 0) + " Hz (within 3 semitones)");
           set("cutoff", 16000.0f); set("res", 0); }
         printf(fails ? "%d SYNTH CHECK(S) FAILED\n" : "ALL SYNTH CHECKS PASSED\n", fails); return fails ? 1 : 0; }
+    if (argc > 1 && String(argv[1]) == "oneshotclip") {   // ONE SHOT + PLAY BY KEYS: a clip with one note as long as the sound - nothing may play after the clip ends
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        p.selectPreset(find(argc > 2 ? argv[2] : "Sonar Floating")); set("length", 1); set("playkeys", 1); set("oneshot", 1);   // index 1 = 2 bars
+        for (int t = 0; t < 600; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (!p.rendering.load() && p.hitCopy(p.rootMidi())) break; }
+        const double bar = 240.0 / p.bpm(); int fails = 0;
+        for (double noteBars : { 2.0, 1.0, 0.0625 }) {
+            std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, p.rootMidi(), (uint8) 100), 0); double now = 0; bool off = false;
+            while (now < 2 * bar + 4 * bar) { if (!off && now >= noteBars * bar) { midi.addEvent(MidiMessage::noteOff(1, p.rootMidi()), 0); off = true; } runFor(bs / sr, &rec); midi.clear(); now += bs / sr; }
+            midi.addEvent(MidiMessage::allNotesOff(1), 0); runFor(0.5, nullptr); midi.clear();
+            auto e = [&](double b0, double b1) { size_t i0 = (size_t) (b0 * bar * sr), i1 = std::min(rec.size(), (size_t) (b1 * bar * sr)); double x = 0; for (size_t i = i0; i < i1; ++i) x += (double) rec[i] * rec[i]; return 10 * std::log10(x / (double) (i1 - i0) + 1e-20); };
+            const double in = e(0, 2), after = e(2.25, 6);
+            const bool ok = after < in - 40;
+            printf("%s note %.4g bars: level in the clip %.1f dB, after the 2 bars %.1f dB (%+.1f)\n", ok ? "ok:  " : "FAIL:", noteBars, in, after, after - in); if (!ok) ++fails; }
+        if (auto h = p.hitCopy(p.rootMidi())) printf("the root key buffer is %.3f bars long\n", (double) h->size() / sr / bar);
+        return fails; }
+    if (argc > 1 && String(argv[1]) == "markers") {   // 2.14 START / END + ONE SHOT and "all notes off"
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto waitR = [&]() { std::this_thread::sleep_for(std::chrono::milliseconds(250)); for (int t = 0; t < 600; ++t) { runFor(0.02, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; } std::this_thread::sleep_for(std::chrono::milliseconds(400)); runFor(0.05, nullptr); };
+        int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        p.selectPreset(find("Acid Arp Goa")); set("length", 2); waitR();
+        auto full = p.mainCopy(); auto view0 = p.viewCopy();
+        check(full.get() == view0.get(), "markers at 0 / 1: the sound is untouched (the same buffer)");
+        set("sstart", 0.25f); set("send", 0.75f); waitR();
+        auto cut = p.mainCopy(), view = p.viewCopy(); const size_t n = view->size(), a = n / 4, half = n / 2;
+        double d = 0, e = 0, after = 0; for (size_t i = 200; i < half - 1000; ++i) { d += std::pow(cut->L[i] - view->L[i + a], 2); e += std::pow(view->L[i + a], 2); }
+        for (size_t i = half + 10; i < n; ++i) after += std::abs(cut->L[i]);
+        check(cut->size() == n && d < e * 1e-10 && after == 0, "START 25 % / END 75 %: plays from a quarter in (difference " + String(10 * std::log10(d / (e + 1e-30) + 1e-30), 0) + " dB), silence after the end, still " + String(cut->size() == n ? "the same length" : "a different length"));
+        auto f = p.renderToWavFile(); { WavAudioFormat wf; std::unique_ptr<AudioFormatReader> r(wf.createReaderFor(new FileInputStream(f), true));
+            AudioBuffer<float> b(2, (int) r->lengthInSamples); r->read(&b, 0, (int) r->lengthInSamples, 0, true, true); double lateE = 0, earlyE = 0;
+            for (int i = (int) (r->lengthInSamples * 0.55); i < (int) r->lengthInSamples; ++i) lateE += std::pow(b.getSample(0, i), 2);
+            for (int i = 0; i < (int) (r->lengthInSamples * 0.45); ++i) earlyE += std::pow(b.getSample(0, i), 2);
+            check(lateE < earlyE * 1e-4, "DRAG WAV is the marked part: " + String(r->lengthInSamples / r->sampleRate, 2) + " s (whole bars), the last half silent (" + String(10 * std::log10(lateE / (earlyE + 1e-30) + 1e-30), 0) + " dB)"); f.deleteFile(); }
+        set("sstart", 0); set("send", 1); waitR();
+        check(p.viewCopy().get() == p.mainCopy().get(), "double-click reset: the whole sound again");
+        // ONE SHOT + PLAY BY KEYS: "all notes off" (Ableton, while editing a playing clip) lets the sound play out
+        p.selectPreset(find("Sonar Floating")); set("length", 2); set("playkeys", 1); set("oneshot", 1);
+        for (int t = 0; t < 600; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(50)); if (!p.rendering.load() && p.hitCopy(p.rootMidi())) break; }
+        std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, p.rootMidi(), (uint8) 100), 0); runFor(0.3, &rec); midi.clear();
+        midi.addEvent(MidiMessage::allNotesOff(1), 0); runFor(bs / sr, &rec); midi.clear(); const size_t mark = rec.size(); runFor(1.0, &rec);
+        double eb = 0, ea = 0; for (size_t i = 0; i < mark; ++i) eb += rec[i] * rec[i]; for (size_t i = mark; i < rec.size(); ++i) ea += rec[i] * rec[i];
+        check(ea > 0.05 * eb, "ONE SHOT: 'all notes off' while editing a clip - the sound plays on (" + String(10 * std::log10(ea / (eb + 1e-30) + 1e-30), 1) + " dB after vs before)");
+        runFor(5.0, nullptr);
+        printf(fails ? "\n%d MARKER CHECK(S) FAILED\n" : "\nALL MARKER CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "midiplay") {       // 2.8.2: DRAG WAV vs DRAG MIDI + PLAY BY KEYS of the same sound -> two wav files to compare
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };

@@ -21,7 +21,7 @@ int main(int argc, char** argv) {
         set("cutoff", 1200); set("res", 0.6f); set("drive", 6); set("lfodepth", 0.4f); set("envamt", -0.35f); set("ftype", 5); set("width", 1.4f); set("lfoshape", 1);
         ed->repaint(); shoot(*ed, dir.getChildFile("ui_tweaked.png"));
         // 2.14: a saved MY SOUND loaded, the RISE module open
-        set("patternvar", 7); set("soundvar", 3); const auto f = p.saveMySound("Frogs Night"); p.loadMySound(f);
+        set("patternvar", 7); set("soundvar", 3); const auto f = p.saveMySound("Frogs Night"); p.loadMySound(f); set("sstart", 0.18f); set("send", 0.8f);
         std::function<void(Component&)> clickRise = [&](Component& c) { for (auto* ch : c.getChildren()) { if (auto* b = dynamic_cast<TextButton*>(ch)) if (b->getButtonText() == "RISE" && b->getProperties()["row"]) if (b->onClick) b->onClick();
             clickRise(*ch); } };
         clickRise(*ed); ed->repaint(); shoot(*ed, dir.getChildFile("ui_mysound_rise.png")); f.deleteFile();

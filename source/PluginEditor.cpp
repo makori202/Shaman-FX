@@ -129,6 +129,30 @@ void Pad::paint(Graphics& g) {
     g.setFont(sansFont(11.5f)); g.setColour(flash > 0 ? gold : text);
     g.drawFittedText(String(pr.name), r.reduced(8, 4).withTrimmedTop(15).toNearestInt(), Justification::topLeft, 2, 0.85f);
 }
+void WaveMarks::setParam(const char* id, float v) { if (auto* q = proc.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); }
+void WaveMarks::paint(Graphics& g) {
+    const float st = proc.apvts.getRawParameterValue("sstart")->load(), en = proc.apvts.getRawParameterValue("send")->load();
+    const float h = (float) getHeight(), xs = xOf(st), xe = xOf(en);
+    g.setColour(Colour(0xc0100818)); if (st > 0) g.fillRect(2.0f, 2.0f, xs - 2.0f, h - 4); if (en < 1) g.fillRect(xe, 2.0f, (float) getWidth() - 2 - xe, h - 4);   // the parts that do not play
+    const bool hot = isMouseOverOrDragging(), set = st > 0 || en < 1;
+    for (int k = 0; k < 2; ++k) { const float x = k == 0 ? xs : xe; const bool atEdge = k == 0 ? st <= 0 : en >= 1;
+        if (atEdge && !hot) continue;                                           // untouched: invisible until the mouse is over the waveform
+        g.setColour(Colour(0xffffd36b).withAlpha(atEdge ? 0.45f : 1.0f)); g.fillRect(x - 0.75f, 2.0f, 1.5f, h - 4);
+        Path f; if (k == 0) f.addTriangle(x, 2, x + 9, 2, x, 11); else f.addTriangle(x, 2, x - 9, 2, x, 11); g.fillPath(f);
+        g.setFont(FontOptions(9.0f, Font::bold)); g.drawText(k == 0 ? "S" : "E", (int) (k == 0 ? x + 3 : x - 13), (int) h - 14, 10, 12, Justification::centred); }
+    ignoreUnused(set); }
+void WaveMarks::mouseMove(const MouseEvent&) { setMouseCursor(MouseCursor::LeftRightResizeCursor); }
+void WaveMarks::mouseDown(const MouseEvent& e) {
+    const float st = proc.apvts.getRawParameterValue("sstart")->load(), en = proc.apvts.getRawParameterValue("send")->load();
+    dragId = std::abs(e.position.x - xOf(st)) <= std::abs(e.position.x - xOf(en)) ? "sstart" : "send";
+    if (auto* q = proc.apvts.getParameter(dragId)) q->beginChangeGesture(); mouseDrag(e); }
+void WaveMarks::mouseDrag(const MouseEvent& e) {
+    if (dragId == nullptr) return; const float v = valOf(e.position.x);
+    const float st = proc.apvts.getRawParameterValue("sstart")->load(), en = proc.apvts.getRawParameterValue("send")->load();
+    if (String(dragId) == "sstart") setParam("sstart", jmin(v, en - 0.02f)); else setParam("send", jmax(v, st + 0.02f)); repaint(); }
+void WaveMarks::mouseUp(const MouseEvent&) { if (dragId) if (auto* q = proc.apvts.getParameter(dragId)) q->endChangeGesture(); dragId = nullptr; }
+void WaveMarks::mouseDoubleClick(const MouseEvent&) { setParam("sstart", 0); setParam("send", 1); repaint(); }
+
 void Pad::mouseUp(const MouseEvent&) { if (!(assignMode && assignMode())) proc.releasePad(idx); }
 void Pad::mouseDown(const MouseEvent&) {
     if (assignMode && assignMode()) proc.assignPad(idx, proc.currentPreset()); else proc.previewPad(idx);
@@ -386,6 +410,8 @@ Panel::Panel(ShamanFXProcessor& p)
         macrosBtn.setTooltip("MACROS: 8 knobs that push several things at once (MiniLab knobs 2-8 and 10). Each at 0 = the sound unchanged"); }
     saveBtn.getProperties().set("primary", true); saveBtn.setColour(TextButton::textColourOffId, Colour(0xff1a0d02)); addAndMakeVisible(saveBtn);   // 2.14 SAVE -> MY SOUNDS
     saveBtn.onClick = [this] { saveMine(); };
+    addAndMakeVisible(waveMarks); waveMarks.setBounds(334, 104, 518, 92);   // 2.14 START / END
+    waveMarks.setTooltip("START / END: drag the gold flags to choose the part of the sound that plays (keys, PLAY, DRAG WAV). Double-click = whole sound");
     saveBtn.setTooltip("SAVE: keep this sound exactly as you hear it (NEW NOTES, NEW SOUND, every knob) in MY SOUNDS - top of the CATEGORY list");
     for (int t = 0; t < 6; ++t) { auto& b = ftBtn[(size_t) t]; b.setButtonText(shamanfx::filterTypeName(t)); b.setClickingTogglesState(false); addAndMakeVisible(b);
         b.onClick = [this, t] { if (auto* q = proc.apvts.getParameter("ftype")) q->setValueNotifyingHost(q->convertTo0to1((float) t)); for (int k = 0; k < 6; ++k) ftBtn[(size_t) k].setToggleState(k == t, dontSendNotification); repaint(); }; }
@@ -568,7 +594,7 @@ void Panel::paint(Graphics& g) {
       section({ 322, 76, 542, 240 }, String(CharPointer_UTF8("SOURCE \xc2\xb7 THE SOUND")), (nn ? "NOTES " + String(nn) + "  " : String()) + (ns ? "SOUND " + String(ns) + "  " : String())
               + shamanfx::scaleName(sp.scale) + String(CharPointer_UTF8(" \xc2\xb7 ")) + String(sp.lengthBars) + (sp.lengthBars == 1 ? " bar" : " bars")); }
     {   Rectangle<float> wr(334, 104, 518, 92); well2(wr);
-        auto m = proc.mainCopy();
+        auto m = proc.viewCopy();
         if (m && m->size() > 0) {
             if (waveFor != m.get()) { waveFor = m.get(); const int cols = 258; waveMin.assign(cols, 0); waveMax.assign(cols, 0); const size_t n = m->size();
                 for (int c = 0; c < cols; ++c) { size_t a = n * c / cols, b = n * (c + 1) / cols; float lo = 0, hi = 0;
@@ -582,7 +608,8 @@ void Panel::paint(Graphics& g) {
             g.setColour(violet.withAlpha(shaped ? 0.22f : 1.0f)); g.fillPath(bars(waveMin, waveMax));                 // the sound as rendered (faint)
             if (shaped) { g.setGradientFill(ColourGradient(goldLight, 0, wr.getY(), violet, 0, wr.getBottom(), false)); g.fillPath(bars(shapedMin, shapedMax)); }   // what you hear now
             const float pp = proc.playPosView.load();                                                                   // where the sound is right now
-            if (pp >= 0) { const float x = wr.getX() + 4 + (wr.getWidth() - 8) * jlimit(0.0f, 1.0f, pp);
+            const float cst = keysOn ? 0.0f : (float) proc.cropMarks().first;                                        // 2.14: the playing part starts at START
+            if (pp >= 0 && cst + pp <= 1.0f) { const float x = wr.getX() + 4 + (wr.getWidth() - 8) * jlimit(0.0f, 1.0f, cst + pp);
                 g.setColour(gold.withAlpha(0.25f)); g.fillRect(x - 3, wr.getY() + 2, 7.0f, wr.getHeight() - 4); g.setColour(goldLight); g.fillRect(x - 0.75f, wr.getY() + 2, 1.5f, wr.getHeight() - 4); } }
         g.setFont(caps(9.0f)); g.setColour(dim); g.drawText(keysOn ? "PLAY BY KEYS ON" : "KEYS PLAY THE WHOLE SOUND", wr.reduced(8, 4).toNearestInt(), Justification::topRight); }
     g.setFont(caps(9.0f)); g.setColour(dim);
@@ -655,7 +682,7 @@ void Panel::paint(Graphics& g) {
 }
 
 void Panel::updateShapedWave() {   // run the rendered sound through this note's chain (amp A/D/S, drive, filter + envelope, TONE) - what the knobs do, drawn
-    auto m = proc.mainCopy(); if (!m || m->size() < 64 || waveMax.empty()) { shapedMax.clear(); shapedMin.clear(); return; }
+    auto m = proc.viewCopy(); if (!m || m->size() < 64 || waveMax.empty()) { shapedMax.clear(); shapedMin.clear(); return; }
     auto v = [this](const char* id) { return (double) proc.apvts.getRawParameterValue(id)->load(); };
     const auto cp = proc.chainParams();
     String key; key << String::toHexString((pointer_sized_int) m.get());

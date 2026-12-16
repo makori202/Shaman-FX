@@ -51,7 +51,10 @@ public:
     double bakedTone() const { return shamanfx::presets()[(size_t) juce::jlimit(0, shamanfx::numPresets() - 1, currentPreset())].sp.tone; }   // 2.12: the TONE the sound is rendered with
     void selectPreset(int index);                     // loads the preset's sound settings into the knobs
     shamanfx::SoundParams currentSound() const;       // what the knobs say right now
-    std::shared_ptr<const shamanfx::Stereo> mainCopy() { std::lock_guard<std::mutex> l(bufLock); return mainBuf; }   // GUI waveform
+    std::shared_ptr<const shamanfx::Stereo> mainCopy() { std::lock_guard<std::mutex> l(bufLock); return mainBuf; }   // what plays
+    std::shared_ptr<const shamanfx::Stereo> viewCopy() { std::lock_guard<std::mutex> l(bufLock); return mainView ? mainView : mainBuf; }   // 2.14 GUI waveform: the whole sound
+    static void cropSound(shamanfx::Stereo& s, size_t lenN, double st, double en, bool pad, double sr);
+    std::pair<double, double> cropMarks() const;
     shamanfx::VoiceChainParams chainParams() const;   // v2.9 per-voice chain (public: the GUI draws its effect)
     shamanfx::FxParams fxParams() const;               // 2.11 live FX rack
     bool mainReady() const { return mainVersion.load() >= renderVersion.load(); }   // tools
@@ -123,22 +126,22 @@ private:
     std::array<Voice, 16> voices;
     std::vector<shamanfx::Gen::NoteOut> patternNotes; // DRAG MIDI: the current pattern as notes
     // v2.8 PLAY BY KEYS: a bank of real notes (each key rendered by the engine at its pitch) + an instrument-style voice engine
-    struct KeyNote { shamanfx::Stereo a; size_t loopA = 0, loopB = 0; bool loop = false, oneShot = false, whole = false; int note = 60; };   // whole: the entire sound on one note (no pattern)
+    struct KeyNote { shamanfx::Stereo a; size_t loopA = 0, loopB = 0, soundLen = 0; bool loop = false, oneShot = false, whole = false; int note = 60; };   // whole: the entire sound on one note (no pattern); 2.14 soundLen: a looping key in ONE SHOT ends there
     using KeyBuf = std::shared_ptr<const KeyNote>;
-    static KeyBuf makeKeyNote(shamanfx::Stereo&& h, int note, double sr, double barSec, bool oneShot = false, bool whole = false);
+    static KeyBuf makeKeyNote(shamanfx::Stereo&& h, int note, double sr, double barSec, bool oneShot = false, bool whole = false, size_t soundLen = 0);
     bool longWhole(const KeyNote& k) const { return k.whole && (double) k.a.size() > 6.0 * kBeat; }   // 2.12.1: a whole transition longer than 1.5 bars
-    static KeyBuf makeLongKey(shamanfx::Stereo&& r, int note, double sr);
+    static KeyBuf makeLongKey(shamanfx::Stereo&& r, int note, double sr, size_t soundLen = 0);
     std::unique_ptr<juce::ThreadPool> keyPool { std::make_unique<juce::ThreadPool>(juce::jlimit(1, 4, (int) std::thread::hardware_concurrency() - 2)) };
     void renderKeyBank(shamanfx::Gen& g, int want);
     std::array<KeyBuf, 128> keyBank, bankView;        // keyBank: written by the render thread (bufLock); bankView: the audio thread's copy
     struct KeyVoice { KeyBuf kn, old; double pos = 0, oldPos = 0, rate = 1, oldRate = 1, pitch = 60, target = 60, glideStep = 0, env = 0, relCoef = 0.999;
-                      int xf = 0, xfLen = 1, stage = 0, note = -1; long since = 0; float gain = 0; bool active = false; uint64_t age = 0; shamanfx::VoiceChain ch; };
+                      int xf = 0, xfLen = 1, stage = 0, note = -1; long since = 0; double srcPlayed = 0; float gain = 0; bool active = false; uint64_t age = 0; shamanfx::VoiceChain ch; };
     std::array<KeyVoice, 24> keyVoices; std::array<int, 128> held {}; int heldCount = 0; uint64_t keyAge = 0;
     double kAtkStep = 0.01, kDecCoef = 0.999, kSus = 1, kRelCoef = 0.999, kGlideSec = 0.08, kSr = 44100, kBeat = 18000; int kMode = 0;
     KeyBuf nearestKey(int note) const;
     void keyNoteOn(int note, float g, float vel, double off = 0); void keyNoteOff(int note); void renderKeySample(float& l, float& r); void keysStopAll();
     void keyXf(KeyVoice& v, const KeyBuf& nk, double newPos, double xfSec);
-    Buffer mainBuf, mainBufB; std::array<Buffer, numPads> padBuf, padBufB;   // B = a second take (other seed): held sounds alternate A/B so the loop never repeats itself
+    Buffer mainBuf, mainBufB, mainView; std::array<Buffer, numPads> padBuf, padBufB;   // B = a second take (other seed): held sounds alternate A/B so the loop never repeats itself
     std::mutex bufLock;                               // guards swapping the shared_ptrs (never held while rendering)
     std::atomic<int> renderVersion { 1 }; int renderedVersion = 0;
     std::atomic<double> hostBpm { 145.0 }, sampleRateA { 44100.0 };

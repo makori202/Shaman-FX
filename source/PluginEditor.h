@@ -47,6 +47,20 @@ private:
     ShamanFXProcessor& proc; bool dragging = false;
 };
 
+// 2.14 START / END markers on the SOURCE waveform (like Ableton's Simpler): drag the gold flags; the dark parts do not play. Double-click = reset.
+class WaveMarks : public juce::Component, public juce::SettableTooltipClient {
+public:
+    explicit WaveMarks(ShamanFXProcessor& p) : proc(p) { setRepaintsOnMouseActivity(true); }
+    void paint(juce::Graphics&) override;
+    void mouseDown(const juce::MouseEvent&) override; void mouseDrag(const juce::MouseEvent&) override; void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override; void mouseMove(const juce::MouseEvent&) override;
+private:
+    float xOf(float v) const { return 4.0f + (getWidth() - 8.0f) * v; }
+    float valOf(float x) const { return juce::jlimit(0.0f, 1.0f, (x - 4.0f) / juce::jmax(1.0f, getWidth() - 8.0f)); }
+    void setParam(const char* id, float v);
+    ShamanFXProcessor& proc; const char* dragId = nullptr;
+};
+
 class Panel : public juce::Component, private juce::Timer {
 public:
     explicit Panel(ShamanFXProcessor&);
@@ -88,6 +102,7 @@ private:
     static constexpr int numFx = 7;
     std::array<juce::TextButton, numFx> fxRow, fxPower; juce::TextButton fxFreeze { "FREEZE" }, riseGo { "RISE" }, fxDuckSc { "SIDECHAIN" }, fxRiseGap { "GAP" };
     // 2.14 MY SOUNDS: SAVE in the header, the list at the top of the CATEGORY column (rows < 0 in visiblePresets = mine[-row-1])
+    WaveMarks waveMarks { proc };
     juce::TextButton saveBtn { "SAVE" }; juce::Array<juce::File> mine; std::unique_ptr<juce::AlertWindow> saveWin; void saveMine(); void deleteMine(int i);
     // 2.13: MACROS - 8 knobs (MiniLab mkII knobs 2-8 and 10) shown in place of the pads row
     juce::TextButton macrosBtn { "MACROS" }; std::vector<std::unique_ptr<Knob>> macroKnobs; bool showMacros = false; void setMacrosShown(bool on);
