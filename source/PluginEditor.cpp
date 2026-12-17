@@ -177,7 +177,8 @@ void DragButton::mouseDrag(const MouseEvent& e) {
 }
 
 // ------------------------------------------------------------------ list models
-static const int kFav = 99, kMine = 98;   // 2.14: MY SOUNDS (your saved sounds) sits at the top of the CATEGORY list
+static const int kFav = 99, kMine = 98;
+static bool catHasShots(int c);   // 2.15.1   // 2.14: MY SOUNDS (your saved sounds) sits at the top of the CATEGORY list
 static const std::vector<int>& catOrder() { static const std::vector<int> o = { kMine, shamanfx::CatEarCandy, shamanfx::CatClassics, shamanfx::CatInstruments, shamanfx::CatVoices, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatAnimals, shamanfx::CatAnimals2, shamanfx::CatHorror, shamanfx::CatForest,
     shamanfx::CatRain, shamanfx::CatOcean, shamanfx::CatTribal, shamanfx::CatIndia, shamanfx::CatSciFi, shamanfx::CatArps, shamanfx::CatAtmos, shamanfx::CatPerc,
     shamanfx::CatMachines, shamanfx::CatZaps, shamanfx::CatRisers, shamanfx::CatImpacts, shamanfx::CatDowns, kFav }; return o; }
@@ -188,6 +189,8 @@ struct Panel::CategoryModel : public ListBoxModel {
     int getNumRows() override { return (int) catOrder().size(); }
     void paintListBoxItem(int row, Graphics& g, int w, int h, bool sel) override {
         if (row >= getNumRows()) return; int c = catOrder()[(size_t) row]; sel = sel && !p.searching(); rowBg(g, w, h, sel);
+        if (p.oneShots.getToggleState() && c != kMine && c != kFav && !catHasShots(c)) {   // 2.15.1: ONE-SHOTS on - this category has none (dimmed, still clickable)
+            g.setFont(caps(10.0f)); g.setColour(faint); g.drawText(String(shamanfx::categoryName(c)), 10, 0, w - 12, h, Justification::centredLeft); return; }
         if (c == kMine) { g.setFont(caps(10.0f)); g.setColour(sel ? goldLight : p.searching() ? faint : gold);
             g.drawText(String(CharPointer_UTF8("\xe2\x98\x85  MY SOUNDS")), 10, 0, w - 12, h, Justification::centredLeft); return; }
         bool fav = c == kFav; g.setFont(fav ? monoFont(11.0f) : caps(10.0f)); g.setColour(sel ? goldLight : p.searching() ? faint : fav ? gold : text);
@@ -242,6 +245,9 @@ std::vector<int> Panel::familiesForTab() const {
         if (any) v.push_back(f); }
     return v;
 }
+static bool catHasShots(int c) { static std::vector<char> has = [] { std::vector<char> v(shamanfx::NumCategories + 1, 0);
+        for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::isOneShot(i) && !shamanfx::isDuplicate(i)) { const int k = shamanfx::presets()[(size_t) i].category; if (k >= 0 && k < (int) v.size()) v[(size_t) k] = 1; }
+        return v; }(); return c >= 0 && c < (int) has.size() && has[(size_t) c]; }
 bool Panel::shows(int i) const {   // 2.15: hidden (yours), duplicates (hidden unless SHOW HIDDEN), and the ONE-SHOTS filter
     if ((proc.hidden.count(i) || shamanfx::isDuplicate(i)) && !showHidden.getToggleState()) return false;
     return !oneShots.getToggleState() || shamanfx::isOneShot(i); }
@@ -275,7 +281,7 @@ void Panel::setTab(int t) {
     for (size_t i = 0; i < catOrder().size(); ++i) if (catOrder()[i] == t) categoryList.selectRow((int) i, true, true);
     syncing = false;
     auto fams = familiesForTab(); int cur = shamanfx::presets()[(size_t) proc.currentPreset()].sp.family;
-    family = fams[0]; for (auto f : fams) if (f == cur) family = f;
+    family = fams.empty() ? -99 : fams[0]; for (auto f : fams) if (f == cur) family = f;   // 2.15.1: a category with nothing to show (ONE-SHOTS on) has no families - it crashed here
     familyList.updateContent(); syncing = true;
     for (size_t i = 0; i < fams.size(); ++i) if (fams[i] == family) familyList.selectRow((int) i, true, true);
     syncing = false; rebuildPresetList(false);

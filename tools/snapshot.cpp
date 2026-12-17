@@ -25,6 +25,13 @@ int main(int argc, char** argv) {
         std::function<void(Component&)> clickRise = [&](Component& c) { for (auto* ch : c.getChildren()) { if (auto* b = dynamic_cast<TextButton*>(ch)) if (b->getButtonText() == "RISE" && b->getProperties()["row"]) if (b->onClick) b->onClick();
             clickRise(*ch); } };
         clickRise(*ed); ed->repaint(); shoot(*ed, dir.getChildFile("ui_mysound_rise.png")); f.deleteFile();
+        // 2.15.1 crash check: ONE-SHOTS on, then every category (some have no one-shots at all) - 2.15.0 crashed here
+        std::function<void(Component&)> walk = [&](Component& c) { for (auto* ch : c.getChildren()) {
+                if (auto* b = dynamic_cast<TextButton*>(ch)) if (b->getButtonText() == "ONE-SHOTS") { b->setToggleState(true, dontSendNotification); if (b->onClick) b->onClick(); }
+                walk(*ch); } };
+        walk(*ed); int lists = 0;
+        std::function<void(Component&)> cats = [&](Component& c) { for (auto* ch : c.getChildren()) { if (auto* lb = dynamic_cast<ListBox*>(ch)) { if (lists++ == 0) for (int r = 0; r < lb->getModel()->getNumRows(); ++r) { lb->selectRow(r); ed->repaint(); } } cats(*ch); } };
+        cats(*ed); shoot(*ed, dir.getChildFile("ui_oneshots.png")); printf("ONE-SHOTS through every category: no crash\n");
     }
     return 0;
 }

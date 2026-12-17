@@ -52,6 +52,9 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.15.1
+- Crash fix: with ONE-SHOTS on, picking a category that has no one-shots (Live Instruments, Voices, Sci-Fi, Atmos, Risers, Downlifters) read the first entry of an empty family list and crashed the host (found from Ableton's crash dump: null read in Panel::setTab). Those categories are now dimmed and show an empty list. Snapshot tool runs ONE-SHOTS through every category (2.15.0 segfaults there, 2.15.1 passes).
+
 ## 2.15.0
 - Animals 2 (new category, 67 families x 8 = 536 presets): every animal of Animals rebuilt with a real vocal model (larynx source with jitter / shimmer / subharmonics / chaos through formants set by vocal-tract length; two-voice syrinx for birds; pulse trains for insects and frogs) plus 40 new animals (big cats, bear, deer, elk, farm animals, dog, coyote, fox, cat, gorilla, hippo, sea lion, camel, owls, rooster, goose, duck, crane, cockatoo, toucan, kingfisher, potoo, bittern, nightjar, peepers, tokay, alligator, katydid, bees, humpback, orca, meerkat). The old Animals stay as they are. Research: docs/animals2-research.md.
 - HIT (SOURCE, parameter version 11): any sound as a short one-shot - its first event, 1/16 to 2 beats, with its own tail, -1 dB peak. PLAY, keys, DRAG WAV (short file) and DRAG MIDI (one note) all use it.
