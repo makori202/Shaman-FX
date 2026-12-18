@@ -52,6 +52,9 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.16.1
+- PLAY from the middle of a note whose start the plugin never heard (e.g. right after opening the project): the note is taken to sit on the grid of the sound's own length (16 bars: bars 1, 17, 33...) and the sound carries on from there instead of starting from the top. A start the plugin has heard still wins. Limit: a note OFF that grid, with PLAY pressed exactly on its first beat before it was ever heard, starts mid-sound. padsim `dragfix` checks both.
+
 ## 2.16.0
 - PAD KEYS (new parameter v12 "padkeys", default ON = as before): notes 36-43 (C1-G1, the MiniLab pads) fire the 8 pads. OFF = those notes play the sound like every other key (also with PLAY BY KEYS); the pads still play by mouse. Pads are 8 px narrower to make room. Checked with padsim `padkeys` (12 checks), `risebtn`, `holdall`.
 

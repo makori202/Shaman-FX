@@ -516,7 +516,10 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
             if (ppq0 >= 0 && !pad && note >= 0 && note < 128) { const double evPpq = ppq0 + m.samplePosition * spbC; double& st = noteStartPpq[(size_t) note];
                 const bool chased = jumpedBlock && m.samplePosition < 32;          // sent because playback started / jumped inside the note
                 if (chased && st >= 0 && evPpq > st + 0.01 && evPpq < st + soundBeats) off = (evPpq - st) * 60.0 / bpmC;   // known start: carry on from there
-                else st = evPpq; }                                                 // a real start (or unknown): remember it, play from the top
+                else if (chased) {   // 2.16.1: start never heard (PLAY from the middle right away): assume the note sits on the grid of its own length
+                    const double into = std::fmod(evPpq, soundBeats);              // (16-bar sound: bars 1, 17, 33...) and carry on from there
+                    if (into > 0.01 && soundBeats - into > 0.01) off = into * 60.0 / bpmC; st = evPpq - (off > 0 ? into : 0.0); }
+                else st = evPpq; }                                                 // a real start: remember it, play from the top
             if (keysMode && !pad) { push({ m.samplePosition, 4, note, g, vel, off }); mainFlash = 6; }       // PLAY BY KEYS: one hit, tuned to the key
             else { push({ m.samplePosition, pad ? 1 : 0, note, g, vel, pad ? 0.0 : off }); if (pad) padFlash[(size_t) (note - firstPadNote)] = 6; else mainFlash = 6; } }
         else if (msg.isNoteOff()) push({ m.samplePosition, keysMode && !(padKeys && note >= firstPadNote && note < firstPadNote + numPads) ? 5 : 2, note, 0 });

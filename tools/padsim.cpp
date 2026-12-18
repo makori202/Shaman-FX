@@ -92,9 +92,10 @@ int main(int argc, char** argv) {
                 const double x = rec[a], y = 0.5 * (key->L[b] + key->R[b]); xy += x * y; xx += x * x; yy += y * y; } return xy / std::sqrt(xx * yy + 1e-30); };
         {   // 2.13: the clip sits OFF the 16-bar grid (starts at bar 3). Played once from its start, stopped, then started at its bar 9:
             // Ableton sends the note right then - the riser carries on from its own bar 9 (the start was remembered, it survives the stop)
-            head.ppq = 8; head.playing = true; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(0.5, nullptr);
+            head.ppq = 4; head.playing = true; roll(4 * 60.0 / bpmS, nullptr); const double st0 = head.ppq;   // PLAY from bar 2, the note comes at bar 3
+            midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(0.5, nullptr);
             midi.addEvent(MidiMessage::noteOff(1, root), 0); roll(0.1, nullptr); head.playing = false; roll(0.3, nullptr);
-            head.ppq = 8 + 32; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(1.5, &rec);
+            head.ppq = st0 + 32; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(1.5, &rec);
             const double cMid = corrAt(rec, 0.3, 8 * bar + 0.3, 1.0), cStart = corrAt(rec, 0.3, 0.3, 1.0);
             check(key != nullptr && cMid > 0.9 && cMid > cStart + 0.2, "clip at bar 3 (off the grid), PLAY from its bar 9 after a stop: the riser carries on from its bar 9 (match " + String(cMid, 2) + "), not its beginning (" + String(cStart, 2) + ")");
             midi.addEvent(MidiMessage::noteOff(1, root), 0); std::vector<float> after; roll(2.0, &after); double e = 0, e0 = 0;
@@ -102,12 +103,17 @@ int main(int argc, char** argv) {
             for (size_t k = (size_t) (1.2 * sr); k < after.size(); ++k) e += (double) after[k] * after[k];
             check(10 * std::log10((e / (after.size() - 1.2 * sr) + 1e-30) / (e0 / (0.2 * sr) + 1e-30)) < -60, "note-off: the riser stops (1.2 s later it is silent), it no longer plays on after the clip");
             head.playing = false; roll(0.3, nullptr); }
-        {   // a note whose start was never heard (started in the middle right away): plays from its beginning, no guessing
-            head.ppq = 200; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root + 2, (uint8) 127), 0); roll(1.0, &rec);
-            auto key2 = p.hitCopy(root + 2); double xy = 0, xx = 0, yy = 0;
-            for (size_t k = (size_t) (0.3 * sr); k < (size_t) (0.9 * sr) && key2 && k < key2->size(); ++k) { const double x = rec[k], y = 0.5 * (key2->L[k] + key2->R[k]); xy += x * y; xx += x * x; yy += y * y; }
-            check(key2 != nullptr && xy / std::sqrt(xx * yy + 1e-30) > 0.8, "a note whose start was never heard: plays from its beginning (match " + String(xy / std::sqrt(xx * yy + 1e-30), 2) + ")");
-            midi.addEvent(MidiMessage::noteOff(1, root + 2), 0); roll(0.5, nullptr); head.playing = false; roll(0.3, nullptr); }
+        {   // 2.16.1: a note whose start was never heard (PLAY from the middle right away): it is taken to sit on the grid of its own length
+            auto key2 = p.hitCopy(root + 2);
+            auto play = [&](double ppq) { head.ppq = ppq; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root + 2, (uint8) 127), 0); roll(1.0, &rec);
+                midi.addEvent(MidiMessage::noteOff(1, root + 2), 0); roll(0.5, nullptr); head.playing = false; roll(0.3, nullptr); return rec; };
+            auto match = [&](const std::vector<float>& rec, double srcFrom) { double xy = 0, xx = 0, yy = 0;
+                for (size_t k = (size_t) (0.3 * sr); k < (size_t) (0.9 * sr) && key2; ++k) { const size_t b = (size_t) (srcFrom * sr) + k; if (b >= key2->size() || k >= rec.size()) break;
+                    const double x = rec[k], y = 0.5 * (key2->L[b] + key2->R[b]); xy += x * y; xx += x * x; yy += y * y; } return xy / std::sqrt(xx * yy + 1e-30); };
+            { auto rec = play(3 * 64 + 32); const double cMid = match(rec, 8 * bar), cTop = match(rec, 0);   // a 16-bar note at bar 49, PLAY from bar 57 (its bar 9)
+              check(key2 != nullptr && cMid > 0.9 && cMid > cTop + 0.2, "start never heard, PLAY from its bar 9 (16-bar grid): carries on from bar 9 (match " + String(cMid, 2) + "), not the top (" + String(cTop, 2) + ")"); }
+            { auto rec = play(5 * 64); const double cTop = match(rec, 0);   // PLAY exactly on the grid (bar 81): from the top
+              check(key2 != nullptr && cTop > 0.9, "start never heard, PLAY right on the 16-bar grid: from the beginning (match " + String(cTop, 2) + ")"); } }
         {   // held for the whole length: plays once, no second start
             head.ppq = 0; head.playing = true; std::vector<float> rec; midi.addEvent(MidiMessage::noteOn(1, root, (uint8) 127), 0); roll(16 * bar + 2.0, &rec);
             double e = 0; for (size_t k = (size_t) ((16 * bar + 1.0) * sr); k < rec.size(); ++k) e += (double) rec[k] * rec[k];
