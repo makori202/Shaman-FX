@@ -199,6 +199,25 @@ int main(int argc, char** argv) {
         const double f1 = zc(0.1 * bar, 0.45 * bar), f2 = zc(1.55 * bar, 1.85 * bar);
         check(f2 > f1 * 1.3, "the riser climbs: " + String(f1, 0) + " Hz average in the first quarter, " + String(f2, 0) + " Hz in the last");
         set("loop", 0); printf(fails ? "%d RISE CHECK(S) FAILED\n" : "ALL RISE CHECKS PASSED\n", fails); return fails ? 1 : 0; }
+    if (argc > 1 && String(argv[1]) == "padkeys") {   // 2.16 PAD KEYS: on = C1-G1 (36-43) fire the pads; off = they play the sound like any key
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        p.selectPreset(find("Space Pad Deep")); for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; }
+        int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        auto hit = [&](int note, bool& padFired, bool& mainFired, float& level) {
+            for (auto& f : p.padFlash) f = 0; p.mainFlash = 0;
+            midi.addEvent(MidiMessage::noteOn(1, note, (uint8) 100), 0); std::vector<float> rec; runFor(0.02, &rec); midi.clear();
+            padFired = false; for (auto& f : p.padFlash) if (f.load() > 0) padFired = true; mainFired = p.mainFlash.load() > 0;
+            runFor(0.4, &rec); level = 0; for (float v : rec) level = std::max(level, std::abs(v));
+            midi.addEvent(MidiMessage::noteOff(1, note), 0); runFor(0.02, nullptr); midi.clear(); p.stopAll(); runFor(0.3, nullptr); };
+        check(p.apvts.getRawParameterValue("padkeys")->load() > 0.5f, "PAD KEYS is ON by default (old projects and the MiniLab pads behave as before)");
+        for (int keys = 0; keys < 2; ++keys) { set("playkeys", (float) keys); const String m = keys ? " (PLAY BY KEYS on)" : " (PLAY BY KEYS off)";
+            for (int note : { 36, 43 }) { bool pf, mf; float lv;
+                set("padkeys", 1); hit(note, pf, mf, lv); check(pf && !mf, "PAD KEYS on: note " + String(note) + " fires a pad" + m);
+                set("padkeys", 0); hit(note, pf, mf, lv); check(!pf && mf && lv > 0.01f, "PAD KEYS off: note " + String(note) + " plays the sound (peak " + String(lv, 2) + ")" + m); }
+            { bool pf, mf; float lv; set("padkeys", 1); hit(48, pf, mf, lv); check(!pf && mf, "note 48 (C2) plays the sound either way" + m); } }
+        set("padkeys", 1); set("playkeys", 0);
+        printf(fails ? "%d PAD KEYS CHECK(S) FAILED\n" : "ALL PAD KEYS CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "risebtn") {   // 2.15.2: the RISE button moves "FX Rise Go", so the host lists it for automation and can record it
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };

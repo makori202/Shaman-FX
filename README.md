@@ -52,6 +52,9 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.16.0
+- PAD KEYS (new parameter v12 "padkeys", default ON = as before): notes 36-43 (C1-G1, the MiniLab pads) fire the 8 pads. OFF = those notes play the sound like every other key (also with PLAY BY KEYS); the pads still play by mouse. Pads are 8 px narrower to make room. Checked with padsim `padkeys` (12 checks), `risebtn`, `holdall`.
+
 ## 2.15.2
 - The RISE button now moves the "FX Rise Go" parameter itself (with a host gesture). Ableton only lists the parameters of a plug-in with more than 64 parameters once they are touched, and the button used to bypass the parameter, so RISE could not be automated. Now one press adds it to Ableton's automation list and can be recorded. A riser that finished on its own leaves Go ON; the next press sets it OFF and ON again 120 ms later, so one press always starts it. Checked with padsim `risebtn` (and `rise` unchanged).
 

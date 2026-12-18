@@ -412,6 +412,8 @@ Panel::Panel(ShamanFXProcessor& p)
     oneshot.setClickingTogglesState(true); oneAtt = std::make_unique<BA>(p.apvts, "oneshot", oneshot);
     reverse.setClickingTogglesState(true); revAtt = std::make_unique<BA>(p.apvts, "reverse", reverse);
     loopBtn.setClickingTogglesState(true); loopAtt = std::make_unique<BA>(p.apvts, "loop", loopBtn);
+    padKeysBtn.setClickingTogglesState(true); padKeysAtt = std::make_unique<BA>(p.apvts, "padkeys", padKeysBtn); addAndMakeVisible(padKeysBtn);   // 2.16
+    padKeysBtn.setTooltip("PAD KEYS: on = notes C1-G1 (the MiniLab pads) fire the 8 pads. Off = C1-G1 play the sound like every other key; click the pads with the mouse");
     loopBtn.setTooltip("LOOP: the sound becomes a seamless loop of exactly LENGTH bars - no swell in, no fade out. Holding a pad or key keeps it going, PLAY loops until STOP, DRAG WAV exports the loop");
     playKeys.setClickingTogglesState(true); keysAtt = std::make_unique<BA>(p.apvts, "playkeys", playKeys);
     playKeys.setTooltip("ON: every key plays ONE note of this sound, tuned to the key - play it yourself or use DRAG MIDI. Pads stay pads.");
@@ -492,7 +494,7 @@ Panel::~Panel() { setLookAndFeel(nullptr); categoryList.setModel(nullptr); famil
 // v3.0 layout "C2" (Serum-style sections side by side, the ape behind):
 // header 0-64 | BROWSER 12-312 x 76-782 | SOURCE / FILTER / ENVELOPES 322-864 | MOTION / VOICE / OUTPUT / EXPORT 874-1168 | pads + play 12-1168 x 792-856
 void Panel::setMacrosShown(bool on) {   // 2.13: the macro knobs take the pads' row
-    showMacros = on; for (auto& k : macroKnobs) k->setVisible(on); for (auto& pd : pads) pd->setVisible(!on); repaint(0, 780, 920, 88); }
+    showMacros = on; for (auto& k : macroKnobs) k->setVisible(on); for (auto& pd : pads) pd->setVisible(!on); padKeysBtn.setVisible(!on); repaint(0, 780, 920, 88); }
 
 void Panel::selectFx(int m) {
     fxSel = m; for (int k = 0; k < (int) fxMods.size(); ++k) { for (auto* c : fxMods[(size_t) k].controls) c->setVisible(k == m); fxRow[(size_t) k].setToggleState(k == m, dontSendNotification); }
@@ -558,7 +560,8 @@ void Panel::resized() {
     macrosBtn.setBounds(608, 24, 92, 26); saveBtn.setBounds(508, 24, 92, 26);   // 2.14
     for (int i = 0; i < (int) macroKnobs.size(); ++i) macroKnobs[(size_t) i]->setBounds(20 + i * 112, 790, 108, 72);   // 2.13: in place of the pads
     // pads + play 12..1168 x 792..856
-    for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(20 + i * 112, 798, 108, 52);
+    for (int i = 0; i < (int) pads.size(); ++i) pads[(size_t) i]->setBounds(20 + i * 104, 798, 100, 52);   // 2.16: narrower, room for PAD KEYS
+    padKeysBtn.setBounds(854, 802, 68, 44);
     play.setBounds(928, 802, 128, 44); stop.setBounds(1062, 802, 98, 44);
 }
 

@@ -119,6 +119,7 @@ APVTS::ParameterLayout ShamanFXProcessor::createLayout() {
     p.push_back(std::make_unique<AudioParameterFloat>(ParameterID { "send", 10 }, "Sound End", NormalisableRange<float>(0, 1), 1.0f, pct));
     // 2.15 (version 11, appended): HIT - any sound as a short one-shot: its first event, this long, with its own natural tail
     p.push_back(std::make_unique<AudioParameterChoice>(ParameterID { "hit", 11 }, "Hit", StringArray { "HIT OFF", "HIT 1/16", "HIT 1/8", "HIT 1/4", "HIT 1/2 beat", "HIT 1 beat", "HIT 2 beats" }, 0));
+    p.push_back(std::make_unique<AudioParameterBool>(ParameterID { "padkeys", 12 }, "Pads On Keys C1-G1", true));   // 2.16: off = notes 36-43 play the sound like every other key
     return { p.begin(), p.end() };
 }
 
@@ -503,13 +504,14 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
     for (const auto m : midi) {
         auto msg = m.getMessage(); int note = msg.getNoteNumber();
         const bool keysMode = apvts.getRawParameterValue("playkeys")->load() > 0.5f;
+        const bool padKeys = apvts.getRawParameterValue("padkeys")->load() > 0.5f;   // 2.16 PAD KEYS off: C1-G1 are ordinary keys (GUI pads still work)
         if (msg.isController()) { static const int ccs[8] = { 74, 71, 76, 77, 93, 73, 75, 18 };   // 2.13: MiniLab mkII knobs 2-8 + 10 (1 and 9 are the MiniLab's own)
             for (int k = 0; k < 8; ++k) if (msg.getControllerNumber() == ccs[k]) macroCc[(size_t) k].store(msg.getControllerValue() / 127.0f);
             continue; }
         if (msg.isPitchWheel()) { bendSemis = (msg.getPitchWheelValue() - 8192) / 8192.0 * apvts.getRawParameterValue("bend")->load(); continue; }
         if (msg.isNoteOn()) { const float vel = msg.getVelocity() / 127.0f;
             const float g = 1.0f - (1.0f - Decibels::decibelsToGain(-apvts.getRawParameterValue("velamp")->load())) * (1.0f - vel);   // v2.9: 0-24 dB range (6 dB = as before)
-            bool pad = note >= firstPadNote && note < firstPadNote + numPads;
+            bool pad = padKeys && note >= firstPadNote && note < firstPadNote + numPads;
             double off = 0.0;
             if (ppq0 >= 0 && !pad && note >= 0 && note < 128) { const double evPpq = ppq0 + m.samplePosition * spbC; double& st = noteStartPpq[(size_t) note];
                 const bool chased = jumpedBlock && m.samplePosition < 32;          // sent because playback started / jumped inside the note
@@ -517,7 +519,7 @@ void ShamanFXProcessor::processBlock(AudioBuffer<float>& buffer, MidiBuffer& mid
                 else st = evPpq; }                                                 // a real start (or unknown): remember it, play from the top
             if (keysMode && !pad) { push({ m.samplePosition, 4, note, g, vel, off }); mainFlash = 6; }       // PLAY BY KEYS: one hit, tuned to the key
             else { push({ m.samplePosition, pad ? 1 : 0, note, g, vel, pad ? 0.0 : off }); if (pad) padFlash[(size_t) (note - firstPadNote)] = 6; else mainFlash = 6; } }
-        else if (msg.isNoteOff()) push({ m.samplePosition, keysMode && !(note >= firstPadNote && note < firstPadNote + numPads) ? 5 : 2, note, 0 });
+        else if (msg.isNoteOff()) push({ m.samplePosition, keysMode && !(padKeys && note >= firstPadNote && note < firstPadNote + numPads) ? 5 : 2, note, 0 });
         else if (msg.isAllNotesOff() || msg.isAllSoundOff()) {
             // 2.14: ONE SHOT ignores "all notes off" (Ableton sends it e.g. while you edit notes in a playing clip) - like a note-off, the
             // sound plays out. HOLD and ALL SOUND OFF stop as before; STOP and the transport stopping always stop everything.
