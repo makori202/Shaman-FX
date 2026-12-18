@@ -199,6 +199,34 @@ int main(int argc, char** argv) {
         const double f1 = zc(0.1 * bar, 0.45 * bar), f2 = zc(1.55 * bar, 1.85 * bar);
         check(f2 > f1 * 1.3, "the riser climbs: " + String(f1, 0) + " Hz average in the first quarter, " + String(f2, 0) + " Hz in the last");
         set("loop", 0); printf(fails ? "%d RISE CHECK(S) FAILED\n" : "ALL RISE CHECKS PASSED\n", fails); return fails ? 1 : 0; }
+    if (argc > 1 && String(argv[1]) == "risebtn") {   // 2.15.2: the RISE button moves "FX Rise Go", so the host lists it for automation and can record it
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        p.selectPreset(find("Space Pad Deep")); set("loop", 1); for (int t = 0; t < 400; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(20)); if (!p.rendering.load() && p.mainReady()) break; }
+        set("fxrise_len", 0); const double bar = 240.0 / p.bpm();
+        struct Host : AudioProcessorListener { int idx = -1, changes = 0, gestures = 0;
+            void audioProcessorParameterChanged(AudioProcessor*, int i, float) override { if (i == idx) ++changes; }
+            void audioProcessorParameterChangeGestureBegin(AudioProcessor*, int i) override { if (i == idx) ++gestures; }
+            void audioProcessorChanged(AudioProcessor*, const ChangeDetails&) override {} } host;
+        auto* go = p.apvts.getParameter("fxrise_on"); host.idx = go->getParameterIndex(); p.AudioProcessor::addListener(&host);
+        std::unique_ptr<AudioProcessorEditor> ed(p.createEditor());
+        TextButton* btn = nullptr; std::function<void(Component&)> walk = [&](Component& c) { for (auto* ch : c.getChildren()) {
+            if (auto* b = dynamic_cast<TextButton*>(ch)) if (b->getProperties()["primary"] && b->getButtonText().startsWith("RISE")) btn = b; walk(*ch); } };
+        walk(*ed); int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        check(btn != nullptr, "found the RISE button"); if (btn == nullptr) return 1;
+        p.preview(); runFor(0.5, nullptr);
+        btn->onClick(); runFor(0.05, nullptr);
+        check(go->getValue() > 0.5f && host.changes >= 1 && host.gestures >= 1, "press RISE: 'FX Rise Go' goes ON and the host is told (so Ableton lists it)");
+        check(p.riseView.load() > -0.9f, "press RISE: the riser runs");
+        runFor(0.3, nullptr); btn->onClick(); runFor(0.05, nullptr);
+        check(go->getValue() < 0.5f && p.riseView.load() < -0.9f, "press again while it runs: STOP, and 'FX Rise Go' back to OFF");
+        btn->onClick(); runFor(2 * bar + 0.3, nullptr);
+        check(p.riseView.load() < -0.9f && go->getValue() > 0.5f, "a riser that finished on its own leaves 'FX Rise Go' ON");
+        btn->onClick(); runFor(0.05, nullptr); const bool offFirst = go->getValue() < 0.5f;
+        MessageManager::getInstance()->runDispatchLoopUntil(300); runFor(0.05, nullptr);
+        check(offFirst && go->getValue() > 0.5f && p.riseView.load() > -0.9f, "press RISE after that: OFF, then ON - it starts again with one press");
+        ed.reset(); p.AudioProcessor::removeListener(&host); p.stopAll(); set("loop", 0);
+        printf(fails ? "%d RISE BUTTON CHECK(S) FAILED\n" : "ALL RISE BUTTON CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "clean") {   // 2.12: PLAY at a preset's defaults = the rendered sound (= DRAG WAV) in every band, also after knobs were left turned on the previous preset
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
         auto fftBand = [&](const std::vector<double>& x, double lo, double hi) { const int N = 1 << 14; std::vector<std::complex<double>> w((size_t) N); double e = 0;

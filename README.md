@@ -52,6 +52,9 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.15.2
+- The RISE button now moves the "FX Rise Go" parameter itself (with a host gesture). Ableton only lists the parameters of a plug-in with more than 64 parameters once they are touched, and the button used to bypass the parameter, so RISE could not be automated. Now one press adds it to Ableton's automation list and can be recorded. A riser that finished on its own leaves Go ON; the next press sets it OFF and ON again 120 ms later, so one press always starts it. Checked with padsim `risebtn` (and `rise` unchanged).
+
 ## 2.15.1
 - Crash fix: with ONE-SHOTS on, picking a category that has no one-shots (Live Instruments, Voices, Sci-Fi, Atmos, Risers, Downlifters) read the first entry of an empty family list and crashed the host (found from Ableton's crash dump: null read in Panel::setTab). Those categories are now dimmed and show an empty list. Snapshot tool runs ONE-SHOTS through every category (2.15.0 segfaults there, 2.15.1 passes).
 

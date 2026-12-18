@@ -448,7 +448,18 @@ Panel::Panel(ShamanFXProcessor& p)
         fxDuckSc.setClickingTogglesState(true); fxBtnAtt.push_back(std::make_unique<BA2>(proc.apvts, "fxduck_sc", fxDuckSc)); addChildComponent(fxDuckSc);
         fxDuckSc.setTooltip("SIDECHAIN: DUCK follows the real kick. In Ableton: open the plugin's Sidechain section and pick the kick track. Nothing arriving there = back to the beat");
         riseGo.getProperties().set("primary", true); riseGo.setColour(TextButton::textColourOffId, Colour(0xff1a0d02)); addChildComponent(riseGo);
-        riseGo.onClick = [this] { proc.riseClick = 1; };
+        // 2.15.2: the RISE button moves the "FX Rise Go" parameter itself, so Ableton lists it for automation
+        // (plug-ins with more than 64 parameters only show the ones that were touched) and can record the press.
+        riseGo.onClick = [this] {
+            auto* prm = proc.apvts.getParameter("fxrise_on");
+            if (prm == nullptr) { proc.riseClick = 1; return; }
+            auto setGo = [prm](bool on) { prm->beginChangeGesture(); prm->setValueNotifyingHost(on ? 1.0f : 0.0f); prm->endChangeGesture(); };
+            const bool running = proc.riseView.load() > -0.9f, on = prm->getValue() > 0.5f;
+            if (running) { proc.riseClick = 1; if (on) setGo(false); return; }      // STOP (a recording gets OFF)
+            if (! on) { setGo(true); return; }                                        // GO through the parameter
+            setGo(false);                                                             // left ON by an earlier rise: OFF now, ON a moment
+            Component::SafePointer<Panel> sp(this);                                   // later, so the audio thread sees a fresh start
+            Timer::callAfterDelay(120, [sp, setGo] { if (sp != nullptr) setGo(true); }); };
         riseGo.setTooltip("RISE: the playing sound builds into the drop - filter sweep, level, noise, space and a stutter that speeds up and climbs - "
                           "ending on the bar line (click again = stop). Starts on the next bar. Automate 'FX Rise Go' in Ableton: ON = go");
         fxRiseGap.setClickingTogglesState(true); fxBtnAtt.push_back(std::make_unique<BA2>(proc.apvts, "fxrise_gap", fxRiseGap)); addChildComponent(fxRiseGap);
