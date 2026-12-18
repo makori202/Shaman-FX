@@ -57,10 +57,13 @@ enum Family { Bubbles, Lasers, AlienTalk, AcidSquiggle, PhaserDrone, Glitch, UFO
               UwSonarDeep, UwSubmarine, UwBubbleStream, UwCoralClicks, UwAbyss, UwWhaleLow, UwPressure, UwKelp, UwDive, InKeherwa, InJhala, InShehnai, InSantoor, InGhungroo, InManjira, InMantraDrone, InAlaap, InVeena, DnSawDive, DnNoiseFall, DnBubbleDown, DnChoirFall, VoFemaleChoir, VoChantPulse, VoSoprano, PcDopplerFly, PcBufferStutter, PcTranceGatePad, PcAcidRun, PcHoover, PcReeseGrowl, PcGoaLeadRiff, HrHeartbeat, HrMusicBox, HrHauntedDrone, HrMetalScrape, HrGhostHowl, HrClockEcho, HrChains, HrHorrorStabs, HrTheremin, EcBloops, EcSpiralPings, EcSparkles,
               // --- v2.15 Animals 2 (append only): every animal of Animals rebuilt with a real vocal model, plus 40 new animals
               A2Seagulls, A2EagleCry, A2HawkScreech, A2Raven, A2Songbird, A2Cuckoo, A2DoveCoo, A2Peacock, A2FlockTakeoff, A2Kookaburra, A2ElephantTrumpet, A2LionRoar, A2HyenaLaugh, A2WolfHowl, A2WolfPack, A2Gibbons, A2ChimpScreams, A2SnakeRattle, A2BatSwarm, A2BaboonBarks, A2MacaqueChatter, A2CapuchinSqueaks, A2OrangutanCall, A2MonkeyTroop, A2SpiderMonkey, A2Loon, A2MonkeyLaugh, A2TigerRoar, A2LeopardSaw, A2JaguarGrunt, A2BearGrowl, A2RedDeerRoar, A2ElkBugle, A2HorseWhinny, A2DonkeyBray, A2CowMoo, A2GoatBleat, A2SheepBaa, A2PigGrunt, A2DogBark, A2CoyoteYips, A2FoxScream, A2CatMeow, A2GorillaHoots, A2HippoLaugh, A2SeaLionBark, A2CamelGroan, A2HornedOwl, A2BarnOwl, A2Rooster, A2GooseHonk, A2DuckQuack, A2CraneBugle, A2Cockatoo, A2Toucan, A2Kingfisher, A2Potoo, A2Bittern, A2Nightjar, A2SpringPeepers, A2TokayGecko, A2AlligatorBellow, A2Katydid, A2BeeSwarm, A2Humpback, A2OrcaWhistles, A2Meerkat,
+              HhClosed808, HhClosedTight, HhClosedPsy, HhOpen808, HhOpenNoise, HhOpenSizzle, HhRolls, HhPedal, HhRide, HhGroove, ShShaker16, ShEgg, ShSwing, ShMaraca, ShCabasa, ShTambourine, ShCaxixi, ShTriplets, ShPingPong, ClClap808, ClClapTight, ClClapBig, ClSnap, ClSnarePsy, ClSnareTight, ClRimshot, ClClapStack, ClSnareFill, ClClapFlam, P2Cajon, P2Bongos, P2Congas, P2TomsPsy, P2Cowbell, P2Claves, P2WoodTuned, P2StickClicks, P2Timbale, P2MetalFM, P2ZapPerc, P2FloorToms, P2Clicks, P2Triangle, P2Agogo, PdSaw, PdPwm, PdClean, PdString, PdChoir, PdGlass, PdHollow, PdOrgan, PdBreath, PdMorph, PdDream, PdGoaSweep, PdShimmer, PdDark, AbSpaceDrift, AbMountainWind, AbDeepHum, AbCosmicDust, AbCaveAir, AbChoirHaze, AbRadioGhosts, AbAlienPlanet, AbFarOcean, AbTempleAir, AbDesertNight, AbTensionBed, AbGrainCloud, AbPsySwirl, XrWashRiser, XrSupersawRiser, XrShepardRiser, XrSnareBuild, XzFmZap, XzLaserDown, XzStereoPew, XzBitZap, XeRubberBlips, XeGlitchChirps, XeDroplets, XeBloops2,   // v2.17
               NumFamilies };
 constexpr int FirstTransition = NoiseRiser, FirstDark = Growl, FirstJungle = Crickets, FirstV13 = TreeFrogs, FirstV14 = Seagulls, FirstV15 = BaboonBarks, FirstV16 = ChoirAah, FirstV20 = OvertoneRiser, FirstV22 = FldWolfHowl, FirstV23 = InstSitar, FirstV24A = TrDjembe;
-enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, CatZaps, CatClassics, CatHorror, CatMachines, CatInstruments, CatAnimals2, NumCategories };
+enum Category { CatEarCandy, CatRisers, CatDark, CatJungle, CatTribal, CatSciFi, CatArps, CatAtmos, CatPerc, CatForest, CatRain, CatOcean, CatIndia, CatAnimals, CatImpacts, CatDowns, CatVoices, CatZaps, CatClassics, CatHorror, CatMachines, CatInstruments, CatAnimals2, CatHats, CatShakers, CatClaps, CatPerc2, CatPads, CatAtmosBG, NumCategories };
 inline int categoryOf(int f) {
+    if (f >= HhClosed808) { if (f < ShShaker16) return CatHats; if (f < ClClap808) return CatShakers; if (f < P2Cajon) return CatClaps; if (f < PdSaw) return CatPerc2;   // v2.17
+        if (f < AbSpaceDrift) return CatPads; if (f < XrWashRiser) return CatAtmosBG; if (f < XzFmZap) return CatRisers; if (f < XeRubberBlips) return CatZaps; return CatEarCandy; }
     if (f >= A2Seagulls) return CatAnimals2;   // v2.15
     switch (f) {
         case UwSonarDeep: return CatOcean;
@@ -239,7 +242,7 @@ inline int categoryOf(int f) {
     if (f >= FirstTransition) return CatRisers; return CatEarCandy; }
 inline const char* categoryName(int c) {
     static const char* n[] = { "Ear Candy", "Risers", "Dark", "Jungle", "Tribal", "Sci-Fi", "Arps & Stabs", "Atmos", "Psy Perc",
-                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals", "Impacts", "Downlifters", "Voices", "Zaps", "Psy Classics", "Horror", "Machines", "Live Instruments", "Animals 2" }; return n[c]; }
+                                  "Forest", "Rain & Water", "Underwater", "Mystic India", "Animals", "Impacts", "Downlifters", "Voices", "Zaps", "Psy Classics", "Horror", "Machines", "Live Instruments", "Animals 2", "Hi-Hats", "Shakers", "Claps & Snares", "Psy Perc 2", "Pads", "Background Atmos" }; return n[c]; }
 inline bool isTransition(int f) { int c = categoryOf(f); return c == CatRisers || c == CatImpacts || c == CatDowns; }
 inline bool isRiser(int f) { return categoryOf(f) == CatRisers; }
 inline bool isDark(int f) { return categoryOf(f) == CatDark; }
@@ -263,7 +266,8 @@ inline const char* familyName(int f) {
                                "Djembe", "Talking Drum", "Log Drum", "Ritual Rattle", "Bone Clacks", "Taiko", "Surdo Pulse", "Ocean Drum", "Bullroarer", "Rainstick", "Udu", "Computer Chatter", "Scanner Sweep", "Warp Engine", "Laser Battle", "Force Field", "Tractor Beam", "Morse Signal", "Satellite Pings", "Glitch Comms", "Hyperspace", "Alarm Pulse", "FM Zap", "Noise Zap", "Laser Zap Stack", "Ping-Pong Zap", "Zap Echo Rise", "Reverse Zap", "Bit Zap", "Sub Zap", "Chirp Zap", "Zap Burst", "Metal Zap", "Factory Pulse", "Servo Motor", "Drill Spin", "Steam Valve", "Conveyor Clank", "Engine Idle", "Turbine Spool", "Train Pass", "Typewriter", "Hydraulic Press", "Electric Hum", "Jet Flyby" ,
                                "Trance Pluck Arp", "Sync Arp", "FM Bell Arp", "Supersaw Stabs", "Rave Organ Stabs", "Chord Pluck Arp", "Octave Bounce Arp", "Square Lead Arp", "Pump Stabs", "Arp Echoes", "Phrygian Run", "Dark Drone", "Shimmer Pad", "Evolving Vowel Pad", "Breath Pad", "Cosmic Wash", "Dream Strings", "Sub Drone", "Glass Pad", "Tide Pad", "Night Air", "Rim Clicks", "Tom Rolls", "Metal Ticks", "Wood Blocks", "Snap Claps", "Hat Shuffle", "Conga Groove", "Glitch Perc", "Nightingale", "Cuckoo Call", "Tree Creak", "Pine Wind", "Fireflies", "Deer Steps", "Forest Drone", "Rain on Tin Roof", "Puddle Bubbles", "Ocean Waves", "River Rocks", "Drip Delay", "Storm Wind", "Fountain" ,
                                "Deep Sonar", "Submarine Hum", "Bubble Stream", "Coral Clicks", "Abyss Drone", "Whale Moans", "Pressure Creaks", "Kelp Sway", "Dive Descent", "Tabla Keherwa", "Sitar Jhala", "Shehnai", "Santoor", "Ghungroo Bells", "Manjira", "Mantra Drone", "Raga Alaap", "Veena", "Saw Dive", "Noise Fall", "Bubble Down", "Choir Fall", "Female Choir", "Chant Pulse", "Soprano Vocalise", "Doppler Fly-By", "Buffer Stutter", "Trance Gate Pad", "Acid Run 303", "Hoover", "Reese Growl", "Goa Lead Riff", "Heartbeat", "Detuned Music Box", "Haunted Drone", "Metal Scrape", "Ghost Howl", "Clock Echo", "Chains", "Horror Stabs", "Theremin", "Bloops", "Spiral Pings", "Sparkles",
-                               "Seagulls", "Eagle Cry", "Hawk Screech", "Raven", "Songbird", "Cuckoo", "Dove Coo", "Peacock", "Flock Takeoff", "Kookaburra", "Elephant Trumpet", "Lion Roar", "Hyena Laugh", "Wolf Howl", "Wolf Pack", "Gibbons", "Chimp Screams", "Snake Rattle", "Bat Swarm", "Baboon Barks", "Macaque Chatter", "Capuchin Squeaks", "Orangutan Call", "Monkey Troop", "Spider Monkey", "Loon", "Monkey Laugh", "Tiger Roar", "Leopard Saw", "Jaguar Grunt", "Bear Growl", "Red Deer Roar", "Elk Bugle", "Horse Whinny", "Donkey Bray", "Cow Moo", "Goat Bleat", "Sheep Baa", "Pig Grunt", "Dog Bark", "Coyote Yips", "Fox Scream", "Cat Meow", "Gorilla Hoots", "Hippo Laugh", "Sea Lion Bark", "Camel Groan", "Horned Owl", "Barn Owl", "Rooster", "Goose Honk", "Duck Quack", "Crane Bugle", "Cockatoo", "Toucan", "Kingfisher", "Potoo", "Bittern", "Nightjar", "Spring Peepers", "Tokay Gecko", "Alligator Bellow", "Katydid", "Bee Swarm", "Humpback Whale", "Orca Whistles", "Meerkat" };
+                               "Seagulls", "Eagle Cry", "Hawk Screech", "Raven", "Songbird", "Cuckoo", "Dove Coo", "Peacock", "Flock Takeoff", "Kookaburra", "Elephant Trumpet", "Lion Roar", "Hyena Laugh", "Wolf Howl", "Wolf Pack", "Gibbons", "Chimp Screams", "Snake Rattle", "Bat Swarm", "Baboon Barks", "Macaque Chatter", "Capuchin Squeaks", "Orangutan Call", "Monkey Troop", "Spider Monkey", "Loon", "Monkey Laugh", "Tiger Roar", "Leopard Saw", "Jaguar Grunt", "Bear Growl", "Red Deer Roar", "Elk Bugle", "Horse Whinny", "Donkey Bray", "Cow Moo", "Goat Bleat", "Sheep Baa", "Pig Grunt", "Dog Bark", "Coyote Yips", "Fox Scream", "Cat Meow", "Gorilla Hoots", "Hippo Laugh", "Sea Lion Bark", "Camel Groan", "Horned Owl", "Barn Owl", "Rooster", "Goose Honk", "Duck Quack", "Crane Bugle", "Cockatoo", "Toucan", "Kingfisher", "Potoo", "Bittern", "Nightjar", "Spring Peepers", "Tokay Gecko", "Alligator Bellow", "Katydid", "Bee Swarm", "Humpback Whale", "Orca Whistles", "Meerkat",
+        "Closed Hat 808", "Closed Hat Tight", "Closed Hat Psy", "Open Hat 808", "Open Hat Noise", "Open Hat Sizzle", "Hat Rolls", "Pedal Hat", "Ride", "Hat Groove", "Shaker 16ths", "Egg Shaker", "Shaker Swing", "Maracas", "Cabasa", "Tambourine", "Caxixi", "Shaker Triplets", "Shaker Ping Pong", "Clap 808", "Clap Tight", "Clap Big", "Finger Snap", "Snare Psy", "Snare Tight", "Rimshot", "Clap Stack", "Snare Fill", "Clap Flam", "Cajon", "Bongos", "Congas 2", "Psy Toms", "Cowbell 808", "Claves", "Tuned Woodblock", "Stick Clicks", "Timbales", "FM Metal Perc", "Zap Perc", "Floor Toms", "Digital Clicks", "Triangle", "Agogo", "Saw Pad", "PWM Pad", "Clean Pad", "String Pad", "Choir Pad", "Glass Pad", "Hollow Pad", "Organ Pad", "Breath Pad", "Morph Pad", "Dream Pad", "Goa Sweep Pad", "Shimmer Pad", "Dark Pad", "Space Drift", "Mountain Wind", "Deep Hum", "Cosmic Dust", "Cave Air", "Choir Haze", "Radio Ghosts", "Alien Planet", "Far Ocean", "Temple Air", "Desert Night", "Tension Bed", "Grain Cloud", "Psy Swirl", "Wash Riser", "Supersaw Riser", "Shepard Climb", "Snare Build", "FM Laser Zap", "Laser Down", "Stereo Pew", "Crushed Zap", "Rubber Blips", "Glitch Chirps", "Droplets", "Psy Bloops" };   // v2.17
     return n[f];
 }
 enum Scale { Minor, Phrygian, PhrygianDominant, HarmonicMinor, Dorian, Locrian, HungarianMinor, MinorPentatonic, NumScales };
@@ -708,7 +712,7 @@ public:
             case EcBloops: ecBloops(); break;
             case EcSpiralPings: ecSpiralPings(); break;
             case EcSparkles: ecSparkles(); break;
-            default: if (p.family >= A2Seagulls) animals2(p.family); break;   // v2.15
+            default: if (p.family >= HhClosed808) v217(p.family); else if (p.family >= A2Seagulls) animals2(p.family); break;   // v2.15, v2.17
         }
         if (!stereoDone) { L = mono; R = mono; }
         psychLayer();
@@ -1700,6 +1704,7 @@ private:
     }
 
 #include "Animals2.inc"
+#include "V217.inc"
     // ================= v1.4: Animals =================
     // voiced call: a buzzy source through two formants, with roughness (throat flutter) and breath
     template <class F0, class FA, class FB, class AMP>
@@ -3124,7 +3129,7 @@ private:
             return;
         }
         const bool organic = (cat == CatInstruments || cat == CatIndia || cat == CatJungle || cat == CatAnimals || cat == CatAnimals2 || cat == CatForest || cat == CatRain || cat == CatOcean);
-        const bool padLike = (cat == CatAtmos || cat == CatVoices || cat == CatDark || cat == CatHorror);
+        const bool padLike = (cat == CatAtmos || cat == CatVoices || cat == CatDark || cat == CatHorror || cat == CatPads || cat == CatAtmosBG);
         double rate = organic ? (0.5 + 1.5 * amt) / bar : (padLike ? (0.5 + 2.0 * amt) / bar : (1.0 + 5.0 * amt) / bar);
         double zl[6] = { 0.0 };
         double zr[6] = { 0.0 };
@@ -3243,12 +3248,14 @@ private:
     }
     Stereo finish() {
         // ear candy sits above kick & bass (250 Hz); risers 150 Hz; booms and sub drops keep their low end
-        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110, 120, 150, 90, 110, 45, 70 };   // per category: keep clear of kick & bass
+        static const double catHp[] = { 250, 150, 90, 250, 80, 200, 150, 110, 150, 150, 100, 90, 110, 120, 150, 150, 110, 120, 150, 90, 110, 45, 70, 300, 300, 120, 45, 110, 60 };   // per category: keep clear of kick & bass
         static_assert(sizeof(catHp) / sizeof(catHp[0]) == NumCategories, "one high-pass per category");   // 2.15: a new category without its entry read past the end
         double hpf = keepsLowEnd(p.family) ? 25 : catHp[categoryOf(p.family)];
         switch (p.family) {   // sounds whose body lives low (they get the SUB/low end on purpose)
             case BullfrogBass: hpf = 80; break; case ThunderRoll: case VoidRumble: hpf = 35; break; case HeartbeatSub: hpf = 45; break;
             case DeepCurrent: hpf = 50; break; case LionRoar: hpf = 60; break; case ElephantTrumpet: hpf = 90; break; case HullGroans: hpf = 60; break;
+            case PdSaw: case PdPwm: case PdClean: case PdString: case PdChoir: case PdGlass: case PdHollow: case PdOrgan: case PdBreath: case PdMorph: case PdDream: case PdGoaSweep: case PdShimmer: case PdDark:
+                hpf = p.seed % 8 == 3 ? 55 : 110; break;   // 2.17 pads: the Low ones keep their body, the rest sit above the bass
             case A2LionRoar: case A2ElephantTrumpet: case A2AlligatorBellow: case A2Bittern: case A2Humpback: case A2BearGrowl: case A2RedDeerRoar: hpf = 40; break;   // 2.15: big bodies keep their low end
             default: break; }
         Biquad hl = Biquad::hp(hpf, sr), hr = Biquad::hp(hpf, sr), hl2 = Biquad::hp(hpf, sr), hr2 = Biquad::hp(hpf, sr);
@@ -3262,7 +3269,8 @@ private:
                 ph += 2 * M_PI * f / sr; double s = 0.35 * std::sin(ph) * std::min(1.0, env * 1.5); L[i] = L[i] * g + s; R[i] = R[i] * g + s; }
             g = 1;
         }
-        Stereo o; o.L.resize(N); o.R.resize(N); size_t fa = at(0.002), fb = at(0.02);
+        const int fcat = categoryOf(p.family); const bool hitCat = fcat == CatHats || fcat == CatShakers || fcat == CatClaps || fcat == CatPerc2;   // 2.17: keep the stick's attack
+        Stereo o; o.L.resize(N); o.R.resize(N); size_t fa = at(hitCat ? 0.0002 : 0.002), fb = at(0.02);
         for (size_t i = 0; i < N; ++i) { double w = 1; if (i < fa) w = (double)i / fa; if (N - 1 - i < fb) w = (double)(N - 1 - i) / fb;
             double l = L[i] * g * w, r = R[i] * g * w; auto sc = [](double v) { return std::fabs(v) < 0.85 ? v : std::copysign(0.85 + 0.14 * std::tanh((std::fabs(v) - 0.85) / 0.14), v); };
             o.L[i] = (float) sc(l); o.R[i] = (float) sc(r); }

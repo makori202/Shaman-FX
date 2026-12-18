@@ -180,7 +180,7 @@ void DragButton::mouseDrag(const MouseEvent& e) {
 static const int kFav = 99, kMine = 98;
 static bool catHasShots(int c);   // 2.15.1   // 2.14: MY SOUNDS (your saved sounds) sits at the top of the CATEGORY list
 static const std::vector<int>& catOrder() { static const std::vector<int> o = { kMine, shamanfx::CatEarCandy, shamanfx::CatClassics, shamanfx::CatInstruments, shamanfx::CatVoices, shamanfx::CatDark, shamanfx::CatJungle, shamanfx::CatAnimals, shamanfx::CatAnimals2, shamanfx::CatHorror, shamanfx::CatForest,
-    shamanfx::CatRain, shamanfx::CatOcean, shamanfx::CatTribal, shamanfx::CatIndia, shamanfx::CatSciFi, shamanfx::CatArps, shamanfx::CatAtmos, shamanfx::CatPerc,
+    shamanfx::CatRain, shamanfx::CatOcean, shamanfx::CatTribal, shamanfx::CatIndia, shamanfx::CatSciFi, shamanfx::CatArps, shamanfx::CatPads, shamanfx::CatAtmosBG, shamanfx::CatAtmos, shamanfx::CatHats, shamanfx::CatShakers, shamanfx::CatClaps, shamanfx::CatPerc, shamanfx::CatPerc2,
     shamanfx::CatMachines, shamanfx::CatZaps, shamanfx::CatRisers, shamanfx::CatImpacts, shamanfx::CatDowns, kFav }; return o; }
 static void rowBg(Graphics& g, int w, int h, bool sel) {
     if (sel) { g.setColour(panelHi); g.fillRoundedRectangle(1.0f, 1.0f, w - 2.0f, h - 2.0f, 6.0f); g.setColour(gold); g.fillRect(1, 4, 3, h - 8); } }

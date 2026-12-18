@@ -154,12 +154,34 @@ inline const std::vector<Preset>& presets() {
                 v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
             }
         // v2.15 Animals 2: 8 characters each. Appended at the end.
-        for (int f = A2Seagulls; f < NumFamilies; ++f)
+        for (int f = A2Seagulls; f <= A2Meerkat; ++f)
             for (int c = 0; c < 8; ++c) {
                 SoundParams sp; sp.family = f; sp.psych = more[c].psych; sp.scale = more[c].scale; sp.sub = more[c].sub;
                 sp.tone = more[c].tone; sp.space = more[c].space; sp.lengthBars = more[c].len; sp.seed = 12000 + f * 8 + c;
                 v.push_back({ std::string(familyName(f)) + " " + more[c].n, more[c].n, categoryOf(f), sp });
             }
+        // v2.17: Hi-Hats, Shakers, Claps & Snares, Psy Perc 2, Pads, Background Atmos and more risers / zaps / ear candy. 8 characters each, appended.
+        // The character is seed % 8 (the engine reads it): perc 0 = one hit; pads 2 High, 3 Low, 4 with SUB.
+        {   const C perc[] = { { "Hit", 0.05, Minor, false, 0.95, 0.08, 1 }, { "Tight", 0.05, Minor, false, 0.95, 0.05, 2 }, { "Crisp", 0.05, Minor, false, 1.0, 0.12, 2 },
+                               { "Dusty", 0.10, Dorian, false, 0.60, 0.10, 2 }, { "Goa", 0.20, PhrygianDominant, false, 0.85, 0.20, 2 }, { "Dark", 0.10, Phrygian, false, 0.50, 0.15, 2 },
+                               { "Psy", 0.55, HungarianMinor, false, 0.90, 0.30, 2 }, { "Long", 0.10, Phrygian, false, 0.85, 0.15, 4 } };
+            const C pads[] = { { "Clean", 0.10, Minor, false, 0.75, 0.45, 4 }, { "Warm", 0.20, Dorian, false, 0.55, 0.50, 4 }, { "High", 0.20, Minor, false, 0.85, 0.55, 4 },
+                               { "Low", 0.20, Phrygian, false, 0.45, 0.45, 4 }, { "Sub", 0.15, Minor, true, 0.55, 0.45, 4 }, { "Dark", 0.30, Phrygian, false, 0.35, 0.55, 4 },
+                               { "Psy", 0.70, PhrygianDominant, false, 0.65, 0.60, 4 }, { "Long", 0.25, HarmonicMinor, false, 0.60, 0.55, 8 } };
+            const C atmos[] = { { "Far", 0.20, Minor, false, 0.50, 0.60, 4 }, { "Deep", 0.30, Phrygian, false, 0.40, 0.55, 4 }, { "Airy", 0.20, Dorian, false, 0.80, 0.60, 4 },
+                                { "Dark", 0.40, Locrian, false, 0.35, 0.60, 4 }, { "Goa", 0.50, PhrygianDominant, false, 0.60, 0.50, 4 }, { "Wide", 0.30, Minor, false, 0.70, 0.75, 4 },
+                                { "Psy", 0.75, HungarianMinor, false, 0.60, 0.60, 4 }, { "Long", 0.30, Phrygian, false, 0.55, 0.60, 8 } };
+            const C rise[] = { { "4 Bars", 0.3, Phrygian, false, 0.6, 0.4, 4 }, { "8 Bars", 0.4, Phrygian, false, 0.6, 0.4, 8 }, { "16 Bars", 0.4, Phrygian, false, 0.6, 0.4, 16 },
+                               { "8 Bars Psych", 0.85, PhrygianDominant, false, 0.7, 0.55, 8 }, { "8 Bars Dark", 0.6, Phrygian, false, 0.3, 0.5, 8 }, { "4 Bars Bright", 0.3, Minor, false, 0.9, 0.4, 4 },
+                               { "16 Bars Psych", 0.85, HungarianMinor, false, 0.7, 0.55, 16 }, { "2 Bars", 0.3, Phrygian, false, 0.6, 0.4, 2 } };
+            const C zap[] = { { "Short", 0.2, Phrygian, false, 0.6, 0.3, 1 }, { "Echo", 0.5, Phrygian, false, 0.6, 0.6, 2 }, { "Big", 0.6, PhrygianDominant, false, 0.7, 0.6, 2 },
+                              { "Psych", 0.9, HungarianMinor, false, 0.75, 0.7, 2 }, { "Dark", 0.4, Locrian, false, 0.3, 0.5, 2 }, { "Bright", 0.3, Minor, false, 0.95, 0.4, 1 },
+                              { "Goa", 0.6, PhrygianDominant, false, 0.65, 0.55, 2 }, { "Dry", 0.2, Minor, false, 0.7, 0.1, 1 } };
+            for (int f = HhClosed808; f < NumFamilies; ++f) { const int cat = categoryOf(f);
+                const C* t = cat == CatPads ? pads : cat == CatAtmosBG ? atmos : cat == CatRisers ? rise : cat == CatZaps ? zap : cat == CatEarCandy ? more : perc;
+                for (int c = 0; c < 8; ++c) { SoundParams sp; sp.family = f; sp.psych = t[c].psych; sp.scale = t[c].scale; sp.sub = t[c].sub;
+                    sp.tone = t[c].tone; sp.space = t[c].space; sp.lengthBars = t[c].len; sp.seed = 20000 + f * 8 + c;
+                    v.push_back({ std::string(familyName(f)) + " " + t[c].n, t[c].n, cat, sp }); } } }
         return v;
     }();
     return bank;

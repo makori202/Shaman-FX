@@ -224,7 +224,7 @@ void ShamanFXProcessor::selectPreset(int index) {        // message thread
         int ft = shamanfx::FiltLP12;
         if (fam == shamanfx::AcidSquiggle || fam == shamanfx::AcidArp || fam == shamanfx::PcAcidRun || fam == shamanfx::AcidRiser) ft = shamanfx::FiltLadder;
         else if (c == shamanfx::CatRisers) ft = shamanfx::FiltHP;
-        else if (c == shamanfx::CatAtmos || c == shamanfx::CatDark) ft = shamanfx::FiltLP24;
+        else if (c == shamanfx::CatAtmos || c == shamanfx::CatDark || c == shamanfx::CatPads || c == shamanfx::CatAtmosBG) ft = shamanfx::FiltLP24;
         set("ftype", (float) ft); set("cutoff", ft == shamanfx::FiltHP ? 40.0f : 16000.0f);   // 2.10.1: a high-pass starts all the way DOWN (= open). It sat at 16 kHz and cut the risers to a whisper
         // 2.12: these resets had slipped into the comment above in 2.11 - RES / DRIVE / LFO stayed from the previous preset (measured: resonance whistle, drive grit)
         set("res", 0); set("drive", 0); set("lforate", 4); set("lfoshape", 0); set("lfodepth", 0);
@@ -240,9 +240,10 @@ void ShamanFXProcessor::selectPreset(int index) {        // message thread
         if (acid) t = { 0.003f, 0.3f, 1.0f, 0.2f, 2, 0.07f, 0.002f, 0.22f, 0.1f, 0.15f, 0.3f };                    // acid: LEGATO 303 slides, snappy filter
         else switch (c) {
             case shamanfx::CatAtmos: case shamanfx::CatRain: case shamanfx::CatOcean: case shamanfx::CatForest: case shamanfx::CatVoices:
-            case shamanfx::CatDark: case shamanfx::CatHorror:
+            case shamanfx::CatDark: case shamanfx::CatHorror: case shamanfx::CatPads: case shamanfx::CatAtmosBG:
                 t = { 0.35f, 1.5f, 1.0f, 1.8f, 0, 0.15f, 0.6f, 2.0f, 0.5f, 1.8f, 0.4f }; break;                     // beds & pads: soft in, long tail
             case shamanfx::CatInstruments: case shamanfx::CatIndia: case shamanfx::CatTribal: case shamanfx::CatPerc:
+            case shamanfx::CatHats: case shamanfx::CatShakers: case shamanfx::CatClaps: case shamanfx::CatPerc2:
                 t = { 0.002f, 0.6f, 1.0f, 0.6f, 0, 0.05f, 0.002f, 0.35f, 0.0f, 0.4f, 0.6f }; break;                    // played instruments / perc: sharp hit
             case shamanfx::CatArps: case shamanfx::CatClassics:
                 t = { 0.003f, 0.4f, 1.0f, 0.35f, 0, 0.06f, 0.003f, 0.3f, 0.05f, 0.3f, 0.5f }; break;                   // arps & stabs: tight

@@ -52,6 +52,9 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.17.0
+- 84 new families x 8 characters = 672 presets (3,942 in all): new categories Hi-Hats (10), Shakers (9), Claps & Snares (10), Psy Perc 2 (15), Pads (14), Background Atmos (14), plus 4 risers, 4 zaps and 4 ear candy. Engine: core/V217.inc; notes in docs/v217-sounds.md. Perc character "Hit" renders one hit (ONE SHOT); pads High / Low / Sub by character. All 672 checked at 22.05 / 44.1 / 96 kHz: no NaN, none silent. Golden extended; the first 3,270 lines unchanged.
+
 ## 2.16.1
 - PLAY from the middle of a note whose start the plugin never heard (e.g. right after opening the project): the note is taken to sit on the grid of the sound's own length (16 bars: bars 1, 17, 33...) and the sound carries on from there instead of starting from the top. A start the plugin has heard still wins. Limit: a note OFF that grid, with PLAY pressed exactly on its first beat before it was ever heard, starts mid-sound. padsim `dragfix` checks both.
 
