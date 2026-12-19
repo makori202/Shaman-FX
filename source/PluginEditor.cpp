@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "../core/Env.h"
 #include "../core/PresetTags.h"
 #include "NativeDrag.h"
 #include "BinaryData.h"
@@ -153,6 +154,132 @@ void WaveMarks::mouseDrag(const MouseEvent& e) {
     if (String(dragId) == "sstart") setParam("sstart", jmin(v, en - 0.02f)); else setParam("send", jmax(v, st + 0.02f)); repaint(); }
 void WaveMarks::mouseUp(const MouseEvent&) { if (dragId) if (auto* q = proc.apvts.getParameter(dragId)) q->endChangeGesture(); dragId = nullptr; }
 void WaveMarks::mouseDoubleClick(const MouseEvent&) { setParam("sstart", 0); setParam("send", 1); repaint(); }
+
+// ------------------------------------------------------------------ 2.18 envelope graphs
+EnvGraph::EnvGraph(ShamanFXProcessor& p, bool filter) : proc(p), isFilter(filter) {
+    static const char* a[7] = { "katk", "kdec", "ksus", "krel", "kcatk", "kcdec", "kcrel" };
+    static const char* f[7] = { "fatk", "envdecay", "fsus", "frel", "fcatk", "fcdec", "fcrel" };
+    for (int k = 0; k < 7; ++k) ids[k] = filter ? f[k] : a[k];
+    setRepaintsOnMouseActivity(true);
+    setTooltip(filter ? "FILTER ENVELOPE: drag the points, drag a diamond up / down to bend that part, double-click = reset. Needs AMOUNT (and a CUTOFF below fully open)"
+                      : "AMP ENVELOPE: drag the points, drag a diamond up / down to bend that part, double-click = reset"); }
+double EnvGraph::param(int k) const { return (double) proc.apvts.getRawParameterValue(ids[k])->load(); }
+void EnvGraph::setP(int k, double v) { if (auto* q = proc.apvts.getParameter(ids[k])) q->setValueNotifyingHost(q->convertTo0to1((float) v)); }
+EnvGraph::Vals EnvGraph::read() const { return { param(0), param(1), param(2), param(3), param(4), param(5), param(6) }; }
+void EnvGraph::layout(const Vals& v) {   // the time axis: fixed while you drag (so the point stays under the mouse), then it fits again
+    if (drag != None) return; const double content = v.a + v.d + v.r; hold = std::max(0.06, 0.22 * content);
+    static const double nice[] = { 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.75, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12 };
+    span = 12; for (double n : nice) if (n >= (content + hold) * 1.06) { span = n; break; } }
+float EnvGraph::X(double t) const { return 8.0f + (float) (t / span) * (getWidth() - 16.0f); }
+float EnvGraph::Y(double lv) const { return getHeight() - 7.0f - (float) lv * (getHeight() - 16.0f); }
+double EnvGraph::T(float x) const { return (x - 8.0) / std::max(1.0, getWidth() - 16.0) * span; }
+double EnvGraph::level(double t, const Vals& v) const {
+    using shamanfx::EnvCurve;
+    if (t <= v.a) return EnvCurve::rise(t / std::max(1e-6, v.a), v.ca); t -= v.a;
+    if (t <= v.d) { const double x = t / std::max(1e-6, v.d); return v.s + (1 - v.s) * (EnvCurve::flat(v.cd) ? EnvCurve::classicDecay(x) : EnvCurve::fall(x, v.cd, 4.6)); }
+    t -= v.d; const double sl = v.s + (1 - v.s) * (EnvCurve::flat(v.cd) ? EnvCurve::classicDecay(1) : 0.0);
+    if (t <= hold) return t < 1e-9 ? sl : v.s;   // the held part: SUSTAIN
+    t -= hold; const double x = t / std::max(1e-6, v.r); if (x >= 1 && !EnvCurve::flat(v.cr)) return 0;
+    return v.s * (EnvCurve::flat(v.cr) ? EnvCurve::classicRelease(x) : EnvCurve::fall(x, v.cr, 6.9)); }
+juce::Point<float> EnvGraph::at(Hit h, const Vals& v) const {
+    switch (h) {
+        case NA: return { X(v.a), Y(1) };
+        case ND: return { X(v.a + v.d), Y(v.s) };
+        case NR: return { X(v.a + v.d + hold + v.r), Y(0) };
+        case CA: return { X(v.a * 0.5), Y(level(v.a * 0.5, v)) };
+        case CD: return { X(v.a + v.d * 0.5), Y(level(v.a + v.d * 0.5, v)) };
+        case CR: return { X(v.a + v.d + hold + v.r * 0.5), Y(level(v.a + v.d + hold + v.r * 0.5, v)) };
+        default: return {}; } }
+EnvGraph::Hit EnvGraph::hitTest(juce::Point<float> p, const Vals& v) const {
+    Hit best = None; float bd = 9.0f;
+    for (Hit h : { NA, ND, NR }) { const float d = p.getDistanceFrom(at(h, v)); if (d < bd) { bd = d; best = h; } }
+    if (best != None) return best; bd = 8.0f;
+    for (Hit h : { CA, CD, CR }) { const float d = p.getDistanceFrom(at(h, v)); if (d < bd) { bd = d; best = h; } }
+    return best; }
+int EnvGraph::state() const {
+    if (!isFilter) return 0;
+    auto v = [this](const char* id) { return proc.apvts.getRawParameterValue(id)->load(); };
+    const float amt = v("envamt"), fc = v("cutoff"); const int type = (int) v("ftype");
+    if (std::abs(amt) < 1e-4f) return 1;
+    if (((type <= 1 || type == 5) && fc >= 15900 && amt > 0) || (type == 3 && fc <= 41 && amt < 0)) return 2;
+    return 0; }
+static String msText(double s) { if (s < 1.0) return String(juce::roundToInt(s * 1000)) + " ms"; String t(s, s < 10 ? 2 : 1); while (t.containsChar('.') && (t.endsWithChar('0') || t.endsWithChar('.'))) t = t.dropLastCharacters(1); return t + " s"; }
+static String curveText(double c) { const int p = juce::roundToInt(c * 100); return p == 0 ? String("curve 0") : "curve " + String(p > 0 ? "+" : "") + String(p) + "%"; }
+juce::String EnvGraph::readout(Hit h, const Vals& v) const {
+    switch (h) {
+        case NA: return "ATTACK " + msText(v.a);
+        case ND: return "DECAY " + msText(v.d) + String(CharPointer_UTF8(" \xc2\xb7 ")) + "SUSTAIN " + String(juce::roundToInt(v.s * 100)) + "%";
+        case NR: return "RELEASE " + msText(v.r);
+        case CA: return "ATTACK " + curveText(v.ca);
+        case CD: return "DECAY " + curveText(v.cd);
+        case CR: return "RELEASE " + curveText(v.cr);
+        default: return {}; } }
+void EnvGraph::paint(Graphics& g) {
+    const Vals v = read(); layout(v); const int st = state(); const bool live = st == 0;
+    const Colour col = isFilter ? teal : gold; const float w = (float) getWidth(), h = (float) getHeight();
+    g.setColour(well); g.fillRoundedRectangle(getLocalBounds().toFloat(), 8);
+    // time grid: real milliseconds, so a 150 ms decay looks short and a 2 s one looks long
+    { static const double steps[] = { 0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2 }; double stp = 2; for (double s : steps) if (span / s <= 7) { stp = s; break; }
+      g.setFont(sansFont(8.0f));
+      for (int k = 1; k * stp < span - 1e-9; ++k) { const float x = X(k * stp); g.setColour(line.withAlpha(0.55f)); g.drawVerticalLine((int) x, 4.0f, h - 4);
+          g.setColour(faint); g.drawText(msText(k * stp), (int) x + 2, (int) h - 12, 44, 10, Justification::centredLeft); } }
+    // the curve, filled underneath
+    Path p, fill; const int n = 220; for (int i = 0; i <= n; ++i) { const double t = span * i / n; const float x = X(t), y = Y(level(t, v));
+        if (i == 0) { p.startNewSubPath(x, y); fill.startNewSubPath(x, Y(0)); } else p.lineTo(x, y); fill.lineTo(x, y); }
+    fill.lineTo(X(span), Y(0)); fill.closeSubPath();
+    g.setGradientFill(ColourGradient(col.withAlpha(live ? 0.28f : 0.08f), 0, Y(1), col.withAlpha(0.02f), 0, Y(0), false)); g.fillPath(fill);
+    g.setColour(col.withAlpha(live ? 1.0f : 0.35f)); g.strokePath(p, PathStrokeType(2.0f));
+    // the points and the curve diamonds
+    const bool over = isMouseOverOrDragging();
+    for (Hit hh : { CA, CD, CR }) { const auto q = at(hh, v); const bool on = hh == hot || hh == drag; if (!over && !on) continue;
+        Path d; d.addQuadrilateral(q.x, q.y - 4.5f, q.x + 4.5f, q.y, q.x, q.y + 4.5f, q.x - 4.5f, q.y);
+        g.setColour(bg); g.fillPath(d); g.setColour(col.withAlpha(on ? 1.0f : 0.6f)); g.strokePath(d, PathStrokeType(on ? 1.6f : 1.1f)); }
+    for (Hit hh : { NA, ND, NR }) { const auto q = at(hh, v); const bool on = hh == hot || hh == drag; const float r = on ? 5.5f : 4.0f;
+        g.setColour(bg); g.fillEllipse(q.x - r, q.y - r, 2 * r, 2 * r); g.setColour(col.withAlpha(live || on ? 1.0f : 0.45f)); g.drawEllipse(q.x - r, q.y - r, 2 * r, 2 * r, on ? 2.0f : 1.5f); }
+    // live dots: where every sounding note is right now
+    auto& dots = isFilter ? proc.filtDot : proc.ampDot;
+    for (int i = 7; i >= 0; --i) { const int s = dots[(size_t) i].st.load(); if (s < 0) continue; const double t = dots[(size_t) i].t.load(); const float lv = dots[(size_t) i].lv.load();
+        const double tt = s == 0 ? std::min(t, v.a) : s == 1 ? (t <= v.d ? v.a + t : v.a + v.d + std::min(t - v.d, hold)) : v.a + v.d + hold + std::min(t, v.r);
+        const float x = X(tt), y = Y(juce::jlimit(0.0f, 1.0f, lv)), a = i == 0 ? 1.0f : 0.55f;
+        g.setColour(col.withAlpha(0.25f * a)); g.fillEllipse(x - 7, y - 7, 14, 14); g.setColour((isFilter ? teal : goldLight).withAlpha(a)); g.fillEllipse(x - 3.5f, y - 3.5f, 7, 7); }
+    // what you are touching, or why the filter envelope is silent
+    g.setFont(caps(9.0f));
+    const Hit show = drag != None ? drag : hot;
+    if (show != None) { g.setColour(col); g.drawText(readout(show, v), 10, 4, (int) w - 20, 12, Justification::centredRight); }
+    else if (st == 1) { g.setColour(lav); g.drawText("AMOUNT 0% = OFF - TURN AMOUNT UP", 10, 4, (int) w - 20, 12, Justification::centredRight); }
+    else if (st == 2) { g.setColour(lav); g.drawText("FILTER FULLY OPEN - LOWER CUTOFF", 10, 4, (int) w - 20, 12, Justification::centredRight); } }
+void EnvGraph::tick() {   // repaint while notes move, or when a knob / automation changed the envelope
+    auto& dots = isFilter ? proc.filtDot : proc.ampDot; bool any = false; for (auto& d : dots) if (d.st.load() >= 0) { any = true; break; }
+    const Vals v = read(); const double sig = v.a * 1.3 + v.d * 2.7 + v.s * 5.1 + v.r * 7.9 + v.ca * 11.3 + v.cd * 13.7 + v.cr * 17.1 + state() * 19.0;
+    if (any || hadDots || sig != lastSig) repaint(); hadDots = any; lastSig = sig; }
+void EnvGraph::mouseMove(const MouseEvent& e) { const Hit h = hitTest(e.position, read()); if (h != hot) { hot = h; repaint(); }
+    setMouseCursor(h == None ? MouseCursor::NormalCursor : (h == CA || h == CD || h == CR) ? MouseCursor::UpDownResizeCursor : MouseCursor::DraggingHandCursor); }
+void EnvGraph::mouseExit(const MouseEvent&) { hot = None; repaint(); }
+void EnvGraph::gesture(Hit h, bool begin) {
+    std::vector<int> ks; switch (h) { case NA: ks = { 0 }; break; case ND: ks = { 1, 2 }; break; case NR: ks = { 3 }; break; case CA: ks = { 4 }; break; case CD: ks = { 5 }; break; case CR: ks = { 6 }; break; default: break; }
+    for (int k : ks) if (auto* q = proc.apvts.getParameter(ids[k])) { if (begin) q->beginChangeGesture(); else q->endChangeGesture(); } }
+void EnvGraph::mouseDown(const MouseEvent& e) { const Vals v = read(); layout(v); drag = hitTest(e.position, v); if (drag == None) return;
+    c0 = drag == CA ? v.ca : drag == CD ? v.cd : v.cr; y0 = e.position.y; gesture(drag, true); mouseDrag(e); }
+void EnvGraph::mouseDrag(const MouseEvent& e) {
+    if (drag == None) return; const Vals v = read(); const double t = T(e.position.x);
+    const double lv = juce::jlimit(0.0, 1.0, (double) ((getHeight() - 7.0f - e.position.y) / (getHeight() - 16.0f)));
+    auto lim = [this](int k, double x) { auto* q = proc.apvts.getParameter(ids[k]); auto* rp = dynamic_cast<juce::RangedAudioParameter*>(q); if (!rp) return x;
+        const auto& r = rp->getNormalisableRange(); return juce::jlimit((double) r.start, (double) r.end, x); };
+    switch (drag) {
+        case NA: setP(0, lim(0, t)); break;
+        case ND: setP(1, lim(1, t - v.a)); setP(2, lv); break;
+        case NR: setP(3, lim(3, t - v.a - v.d - hold)); break;
+        case CA: setP(4, juce::jlimit(-1.0, 1.0, c0 + (y0 - e.position.y) / 45.0)); break;         // up = a faster, punchier start
+        case CD: setP(5, juce::jlimit(-1.0, 1.0, c0 - (y0 - e.position.y) / 45.0)); break;         // up = the curve bulges up (holds, then falls)
+        case CR: setP(6, juce::jlimit(-1.0, 1.0, c0 - (y0 - e.position.y) / 45.0)); break;
+        default: break; }
+    repaint(); }
+void EnvGraph::mouseUp(const MouseEvent&) { if (drag != None) gesture(drag, false); drag = None; repaint(); }
+void EnvGraph::mouseDoubleClick(const MouseEvent& e) {   // back to the default of what you clicked
+    const Hit h = hitTest(e.position, read()); if (h == None) return;
+    auto reset = [this](int k) { if (auto* q = proc.apvts.getParameter(ids[k])) { q->beginChangeGesture(); q->setValueNotifyingHost(q->getDefaultValue()); q->endChangeGesture(); } };
+    switch (h) { case NA: reset(0); break; case ND: reset(1); reset(2); break; case NR: reset(3); break; case CA: reset(4); break; case CD: reset(5); break; case CR: reset(6); break; default: break; }
+    repaint(); }
 
 void Pad::mouseUp(const MouseEvent&) { if (!(assignMode && assignMode())) proc.releasePad(idx); }
 void Pad::mouseDown(const MouseEvent&) {
@@ -431,6 +558,7 @@ Panel::Panel(ShamanFXProcessor& p)
     saveBtn.getProperties().set("primary", true); saveBtn.setColour(TextButton::textColourOffId, Colour(0xff1a0d02)); addAndMakeVisible(saveBtn);   // 2.14 SAVE -> MY SOUNDS
     saveBtn.onClick = [this] { saveMine(); };
     addAndMakeVisible(waveMarks); waveMarks.setBounds(334, 104, 518, 92);   // 2.14 START / END
+    addAndMakeVisible(ampGraph); ampGraph.setBounds(334, 594, 252, 68); addAndMakeVisible(filtGraph); filtGraph.setBounds(598, 594, 254, 68);   // 2.18
     waveMarks.setTooltip("START / END: drag the gold flags to choose the part of the sound that plays (keys, PLAY, DRAG WAV). Double-click = whole sound");
     saveBtn.setTooltip("SAVE: keep this sound exactly as you hear it (NEW NOTES, NEW SOUND, every knob) in MY SOUNDS - top of the CATEGORY list");
     for (int t = 0; t < 6; ++t) { auto& b = ftBtn[(size_t) t]; b.setButtonText(shamanfx::filterTypeName(t)); b.setClickingTogglesState(false); addAndMakeVisible(b);
@@ -673,16 +801,9 @@ void Panel::paint(Graphics& g) {
     // ENVELOPES: amp (gold) and filter (teal), drawn from the knobs
     section({ 322, 550, 542, 232 }, "ENVELOPES", "every note its own");
     {   auto v = [this](const char* id) { return (double) proc.apvts.getRawParameterValue(id)->load(); };
-        auto curve = [&](Rectangle<float> gr, double a, double d, double su, double rl, Colour col) { well2(gr); const double hold = 0.6, total = a + d + hold + rl;
-            auto X = [&](double t) { return gr.getX() + 6 + (float) (t / total) * (gr.getWidth() - 12); }; auto Y = [&](double lv) { return gr.getBottom() - 6 - (float) lv * (gr.getHeight() - 12); };
-            Path pth; pth.startNewSubPath(X(0), Y(0)); pth.lineTo(X(a), Y(1));
-            for (int i = 1; i <= 24; ++i) { double t = d * i / 24.0; pth.lineTo(X(a + t), Y(su + (1 - su) * std::exp(-4.6 * t / d))); }
-            pth.lineTo(X(a + d + hold), Y(su)); for (int i = 1; i <= 24; ++i) { double t = rl * i / 24.0; pth.lineTo(X(a + d + hold + t), Y(su * std::exp(-6.9 * t / rl))); }
-            g.setColour(col); g.strokePath(pth, PathStrokeType(2.0f)); };
+        ignoreUnused(v);   // 2.18: the graphs are EnvGraph components (drag the points, bend the curves, live dots)
         g.setFont(caps(9.5f)); g.setColour(gold); g.drawText("AMP", 334, 580, 100, 12, Justification::centredLeft);
-        g.setColour(teal); g.drawText("FILTER", 598, 580, 100, 12, Justification::centredLeft);
-        curve({ 334, 594, 252, 66 }, v("katk"), v("kdec"), v("ksus"), v("krel"), gold);
-        curve({ 598, 594, 254, 66 }, v("fatk"), v("envdecay"), v("fsus"), v("frel"), teal); }
+        g.setColour(teal); g.drawText("FILTER", 598, 580, 100, 12, Justification::centredLeft); }
 
     // MOTION: LFO shape with a moving dot
     section({ 874, 76, 294, 174 }, String(CharPointer_UTF8("MOTION \xc2\xb7 LFO")));
@@ -739,7 +860,7 @@ void Panel::updateShapedWave() {   // run the rendered sound through this note's
     repaint(334, 104, 518, 92);
 }
 void Panel::timerCallback() {
-    updateShapedWave();
+    updateShapedWave(); ampGraph.tick(); filtGraph.tick();
     {   const float rv = proc.riseView.load(); const String t = rv > -0.9f ? String(CharPointer_UTF8("STOP \xe2\x96\xa0")) : String(CharPointer_UTF8("RISE \xe2\x96\xb2"));
         if (riseGo.getButtonText() != t) riseGo.setButtonText(t);
         if (std::abs(rv - lastRiseView) > 0.004f || (rv < -0.9f) != (lastRiseView < -0.9f)) { lastRiseView = rv; repaint(874, 260, 294, 290); } }   // 2.13: per window (was static: two SHAMAN FX windows shared it)

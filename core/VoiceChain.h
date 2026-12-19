@@ -8,6 +8,7 @@
 // DRIVE: tanh saturation with automatic level matching (turning drive up makes it dirtier, not quieter).
 // Coefficients are recomputed every 16 samples from a log-domain cutoff (no zipper noise), JUCE-free so it is unit-tested here.
 #pragma once
+#include "Env.h"
 #include <algorithm>
 #include <cmath>
 
@@ -20,6 +21,7 @@ struct VoiceChainParams {
     double drive = 0;          // dB 0..24
     double envAmt = 0;         // -1..1 = +-6 octaves at full velocity
     double fA = 0.005, fD = 0.4, fS = 0.0, fR = 0.4;   // filter envelope (s, s, level, s)
+    double cA = 0, cD = 0, cR = 0;                     // 2.18 curves (Env.h), 0 = the classic shapes
     double keytrack = 0.0;     // 0..1 (1 = cutoff follows the keys exactly)
     double velFilt = 0.0;      // 0..1: how much a soft hit shrinks the envelope
     // open = the sound exactly as rendered: a low-pass all the way up, or (2.10.1) a high-pass all the way down
@@ -29,23 +31,29 @@ struct VoiceChainParams {
 class VoiceChain {
 public:
     void prepare(double sampleRate) { sr = sampleRate; reset(); }
-    void reset() { for (auto& s : st) s = {}; lad[0] = lad[1] = {}; env = 0; stage = 0; wet = 0; cnt = 0; rIn = rOut = 1e-4; lastOct = 14; started = false; }
+    void reset() { for (auto& s : st) s = {}; lad[0] = lad[1] = {}; env = 0; stage = 0; et = 0; lvl0 = 0; wet = 0; cnt = 0; rIn = rOut = 1e-4; lastOct = 14; started = false; }
     // note: MIDI note (keytracking around middle C); vel 0..1
-    void noteOn(int note, double vel, const VoiceChainParams& p) { key = note; velo = vel; stage = 1; env = std::min(env, 1.0);
+    void noteOn(int note, double vel, const VoiceChainParams& p) { key = note; velo = vel; stage = 1; env = std::min(env, 1.0); et = 0; lvl0 = env;
         if (!started) { smCut = std::log2(std::max(20.0, p.cutoff)); started = true; }
         if (wet == 0 && !p.open()) wet = 1;      // a fresh voice starts fully filtered (no fade-in of the filter)
         cnt = 0; }
-    void noteOff() { if (stage > 0 && stage < 3) stage = 3; }
+    void noteOff() { if (stage > 0 && stage < 3) { stage = 3; et = 0; lvl0 = env; } }
+    int stageNow() const { return stage; }                     // 2.18 for the live dots: 1 attack, 2 decay / sustain, 3 release
+    double stageSec() const { return et / sr; }
     double envValue() const { return env; }
     double cutoffNow() const { return std::exp2(lastOct); }
 
     // lfoOct: modulation in octaves from the global LFO (already scaled by depth)
     void process(float& l, float& r, const VoiceChainParams& p, double lfoOct) {
         // envelope (linear attack, exponential decay / release) - always runs so it is ready if the filter opens later
-        switch (stage) {
-            case 1: env += 1.0 / (std::max(0.0005, p.fA) * sr); if (env >= 1) { env = 1; stage = 2; } break;
-            case 2: env = p.fS + (env - p.fS) * std::exp(-4.6 / (std::max(0.005, p.fD) * sr)); break;
-            case 3: env *= std::exp(-6.9 / (std::max(0.005, p.fR) * sr)); if (env < 1e-6) { env = 0; stage = 0; } break;
+        switch (stage) {   // 2.18: a curve other than 0 runs the shape from Env.h by time; 0 = the exact classic math
+            case 1: et += 1; if (EnvCurve::flat(p.cA)) env += 1.0 / (std::max(0.0005, p.fA) * sr);
+                    else env = lvl0 + (1 - lvl0) * EnvCurve::rise(et / (std::max(0.0005, p.fA) * sr), p.cA);
+                    if (env >= 1 || et >= std::max(0.0005, p.fA) * sr) { env = 1; stage = 2; et = 0; lvl0 = 1; } break;
+            case 2: et += 1; if (EnvCurve::flat(p.cD)) env = p.fS + (env - p.fS) * std::exp(-4.6 / (std::max(0.005, p.fD) * sr));
+                    else env = p.fS + (lvl0 - p.fS) * EnvCurve::fall(et / (std::max(0.005, p.fD) * sr), p.cD, 4.6); break;
+            case 3: et += 1; if (EnvCurve::flat(p.cR)) { env *= std::exp(-6.9 / (std::max(0.005, p.fR) * sr)); if (env < 1e-6) { env = 0; stage = 0; } }
+                    else { const double x = et / (std::max(0.005, p.fR) * sr); env = lvl0 * EnvCurve::fall(x, p.cR, 6.9); if (x >= 1) { env = 0; stage = 0; } } break;
             default: break; }
         const bool isOpen = p.open() && std::fabs(lfoOct) < 1e-6;
         wet += ((isOpen ? 0.0 : 1.0) - wet) * (1 - std::exp(-1 / (0.02 * sr)));
@@ -90,6 +98,7 @@ private:
     struct Svf { double ic1 = 0, ic2 = 0; };
     struct Lad { double s[4] = { 0, 0, 0, 0 }; };
     Svf st[4]; Lad lad[2];
+    double et = 0, lvl0 = 0;   // 2.18 samples in this stage, level when it began
     double sr = 44100, env = 0, velo = 1, wet = 0, rIn = 1e-4, rOut = 1e-4, lastOct = 14, smCut = 14; bool started = false;
     int stage = 0, key = 60; unsigned cnt = 0;
     // coefficients

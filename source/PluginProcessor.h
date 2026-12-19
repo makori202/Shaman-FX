@@ -67,7 +67,9 @@ public:
     std::atomic<int> padReleaseMask { 0 };
     std::atomic<int> padPreviewMask { 0 };
     std::atomic<float> riseView { -1 }; std::atomic<int> riseClick { 0 };   // 2.12 RISE: progress for the GUI (-1 idle, -0.5 waiting for the bar), GO / STOP clicks
-    std::atomic<float> lfoView { 0 }, cutoffView { -1 }, playPosView { -1 };   // playPosView: where the newest playing note is in its sound (0..1), -1 = silent                 // for the GUI's LFO lamp
+    std::atomic<float> lfoView { 0 }, cutoffView { -1 }, playPosView { -1 };
+    struct EnvDot { std::atomic<int> st { -1 }; std::atomic<float> t { 0 }, lv { 0 }; };   // 2.18 live dots on the envelope graphs
+    std::array<EnvDot, 8> ampDot, filtDot;   // playPosView: where the newest playing note is in its sound (0..1), -1 = silent                 // for the GUI's LFO lamp
     juce::File renderToWavFile();                     // for drag & drop into Ableton
     std::array<int, numPads> pads;                    // preset index on each pad
     void assignPad(int pad, int preset) { pads[(size_t)pad] = preset; requestRender(); }
@@ -124,7 +126,7 @@ private:
 
     static constexpr int kXfade = 1024, kLoopXf = 1536;
     struct Voice { Buffer buf, old; size_t pos = 0, oldPos = 0, played = 0, minLen = 0; int xf = 0, xfLen = 1024; float gain = 0, env = 1, relStep = 0, relSoft = 0; bool active = false, release = false, pendingRelease = false, loop = false, equalPower = false, isB = false, seamless = false; int source = -1, note = -1;
-                   shamanfx::VoiceChain ch; double adsr = 0; int astage = 0; };   // v2.9: own filter chain + amp A/D/S
+                   shamanfx::VoiceChain ch; double adsr = 0; int astage = 0; double et = 0, lvl0 = 0, relT = 0; bool musRel = false; };   // 2.18 et: samples in this stage   // v2.9: own filter chain + amp A/D/S
     std::array<Voice, 16> voices;
     std::vector<shamanfx::Gen::NoteOut> patternNotes; // DRAG MIDI: the current pattern as notes
     // v2.8 PLAY BY KEYS: a bank of real notes (each key rendered by the engine at its pitch) + an instrument-style voice engine
@@ -137,12 +139,15 @@ private:
     void renderKeyBank(shamanfx::Gen& g, int want);
     std::array<KeyBuf, 128> keyBank, bankView;        // keyBank: written by the render thread (bufLock); bankView: the audio thread's copy
     struct KeyVoice { KeyBuf kn, old; double pos = 0, oldPos = 0, rate = 1, oldRate = 1, pitch = 60, target = 60, glideStep = 0, env = 0, relCoef = 0.999;
-                      int xf = 0, xfLen = 1, stage = 0, note = -1; long since = 0; double srcPlayed = 0; float gain = 0; bool active = false; uint64_t age = 0; shamanfx::VoiceChain ch; };
+                      int xf = 0, xfLen = 1, stage = 0, note = -1; long since = 0; double srcPlayed = 0; float gain = 0; bool active = false; uint64_t age = 0; shamanfx::VoiceChain ch;
+                      double et = 0, lvl0 = 0; bool musRel = false; };   // 2.18
     std::array<KeyVoice, 24> keyVoices; std::array<int, 128> held {}; int heldCount = 0; uint64_t keyAge = 0;
+    double kA = 441, kD = 17640, kR = 17640, kCa = 0, kCd = 0, kCr = 0;   // 2.18
     double kAtkStep = 0.01, kDecCoef = 0.999, kSus = 1, kRelCoef = 0.999, kGlideSec = 0.08, kSr = 44100, kBeat = 18000; int kMode = 0;
     KeyBuf nearestKey(int note) const;
     void keyNoteOn(int note, float g, float vel, double off = 0); void keyNoteOff(int note); void renderKeySample(float& l, float& r); void keysStopAll();
     void keyXf(KeyVoice& v, const KeyBuf& nk, double newPos, double xfSec);
+    void publishEnvDots();
     Buffer mainBuf, mainBufB, mainView; std::array<Buffer, numPads> padBuf, padBufB;   // B = a second take (other seed): held sounds alternate A/B so the loop never repeats itself
     std::mutex bufLock;                               // guards swapping the shared_ptrs (never held while rendering)
     std::atomic<int> renderVersion { 1 }; int renderedVersion = 0;

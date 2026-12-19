@@ -52,6 +52,9 @@ Slow Swoosh Rise (Risers); Boing Perc, Page Flip Perc, Ice Steps Groove (Psy Per
 - Transitions (risers / impacts / downs / zaps) on one note end with the note and never restart by themselves.
 - VOLUME moved to the header. CI: tools/comment_guard.py fails the build if code slips into the end of a // comment.
 
+## 2.18.0
+- ENVELOPES rebuilt. RELEASE now works on the main sound and the pads too (it was a fixed 0.25-1.5 s unless PLAY BY KEYS was on). Six new automatable curve parameters (v13: kcatk kcdec kcrel fcatk fcdec fcrel; 0 = the old exact shapes, core/Env.h is shared by the engine and the GUI). The graphs are EnvGraph components: drag ATTACK, DECAY + SUSTAIN and RELEASE points, drag the diamonds to bend a segment, double-click = reset, a real time grid, live dots for up to 8 sounding notes, and the filter graph says when it is silent (AMOUNT 0, or the filter fully open). Checked with padsim `envelopes` (RELEASE 100 ms fades in 0.06 s, 1.5 s in 0.97 s; curves order as drawn; dots attack -> decay -> release -> gone; filter decay curve), all other padsim modes and test_fx.
+
 ## 2.17.0
 - 84 new families x 8 characters = 672 presets (3,942 in all): new categories Hi-Hats (10), Shakers (9), Claps & Snares (10), Psy Perc 2 (15), Pads (14), Background Atmos (14), plus 4 risers, 4 zaps and 4 ear candy. Engine: core/V217.inc; notes in docs/v217-sounds.md. Perc character "Hit" renders one hit (ONE SHOT); pads High / Low / Sub by character. All 672 checked at 22.05 / 44.1 / 96 kHz: no NaN, none silent. Golden extended; the first 3,270 lines unchanged.
 

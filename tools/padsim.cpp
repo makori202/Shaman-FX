@@ -3,6 +3,7 @@
 #include <set>
 // Simulates pad playback through the real processor: a tap and a long hold. Prints how long the tap sounds and how smooth the loop is.
 #include "../source/PluginProcessor.h"
+#include "../core/VoiceChain.h"
 #include <thread>
 using namespace juce;
 int main(int argc, char** argv) {
@@ -205,6 +206,42 @@ int main(int argc, char** argv) {
         const double f1 = zc(0.1 * bar, 0.45 * bar), f2 = zc(1.55 * bar, 1.85 * bar);
         check(f2 > f1 * 1.3, "the riser climbs: " + String(f1, 0) + " Hz average in the first quarter, " + String(f2, 0) + " Hz in the last");
         set("loop", 0); printf(fails ? "%d RISE CHECK(S) FAILED\n" : "ALL RISE CHECKS PASSED\n", fails); return fails ? 1 : 0; }
+    if (argc > 1 && String(argv[1]) == "envelopes") {   // 2.18: RELEASE works without PLAY BY KEYS, the curves bend what you hear, the live dots follow
+        auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
+        auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };
+        int fails = 0; auto check = [&](bool ok, const String& t) { printf("%s %s\n", ok ? "ok:  " : "FAIL:", t.toRawUTF8()); if (!ok) ++fails; };
+        auto settle = [&] { int calm = 0; for (int t = 0; t < 600 && calm < 15; ++t) { runFor(0.05, nullptr); std::this_thread::sleep_for(std::chrono::milliseconds(30)); calm = p.rendering.load() ? 0 : calm + 1; } p.stopAll(); runFor(0.5, nullptr); };
+        p.selectPreset(find("Organ Pad Clean")); settle();
+        auto rms = [&](const std::vector<float>& r, double a, double b) { double e = 0; size_t n = 0; for (size_t k = (size_t) (a * sr); k < (size_t) (b * sr) && k < r.size(); ++k) { e += r[k] * r[k]; ++n; } return std::sqrt(e / std::max<size_t>(1, n)); };
+        const double blk = (double) bs / sr;   // an event goes in for one block only (runFor sends the buffer with every block)
+        auto play = [&](double holdSec, double after, std::vector<float>& rec) { rec.clear(); midi.addEvent(MidiMessage::noteOn(1, 60, (uint8) 110), 0); runFor(blk, &rec); midi.clear(); runFor(holdSec - blk, &rec);
+            midi.addEvent(MidiMessage::noteOff(1, 60), 0); runFor(blk, &rec); midi.clear(); runFor(after - blk, &rec); p.stopAll(); runFor(0.3, nullptr); };
+        auto fadeTime = [&](const std::vector<float>& rec, double off) { const double ref = rms(rec, off - 0.2, off); for (double t = off; t < off + 4; t += 0.01) if (rms(rec, t, t + 0.01) < ref * 0.01) return t - off; return 9.0; };
+        {   // 1. RELEASE on the main sound / pads (PLAY BY KEYS off): it used to be at least 0.8 s whatever the knob said
+            set("playkeys", 0); set("oneshot", 0); settle(); std::vector<float> rec;
+            set("krel", 0.1f); play(3.6, 2.0, rec); const double fast = fadeTime(rec, 3.6);
+            if (std::getenv("ENVDBG")) for (double tt = 0; tt < 5.5; tt += 0.25) printf("  t %.2f rms %.4f\n", tt, rms(rec, tt, tt + 0.25));
+            set("krel", 1.5f); play(3.6, 3.0, rec); const double slow = fadeTime(rec, 3.6);
+            check(fast < 0.2 && slow > 0.6 && slow < 1.6, "keys off: RELEASE 100 ms fades in " + String(fast, 2) + " s, 1.5 s fades in " + String(slow, 2) + " s (-40 dB)"); set("krel", 0.4f); }
+        {   // 2. curves on PLAY BY KEYS: ATTACK and RELEASE bend the way the graph shows
+            set("playkeys", 1); settle(); std::vector<float> rec; double atk[3], rel[3]; const float cs[3] = { 1.0f, 0.0f, -1.0f };
+            for (int k = 0; k < 3; ++k) { set("katk", 0.4f); set("kcatk", cs[k]); set("krel", 0.6f); set("kcrel", cs[k]); play(1.2, 1.0, rec);
+                atk[k] = rms(rec, 0.17, 0.23); rel[k] = rms(rec, 1.2 + 0.27, 1.2 + 0.33); }   // same sound, same moments: only the curve differs
+            check(atk[0] > atk[1] && atk[1] > atk[2], "ATTACK curve: halfway up +100% " + String(atk[0], 2) + " > 0 " + String(atk[1], 2) + " > -100% " + String(atk[2], 2));
+            check(rel[2] > rel[1] && rel[1] > rel[0], "RELEASE curve: halfway down -100% " + String(rel[2], 2) + " > 0 " + String(rel[1], 2) + " > +100% " + String(rel[0], 2));
+            set("kcatk", 0); set("kcrel", 0); set("katk", 0.01f); set("krel", 0.4f); }
+        {   // 3. the live dots: attack -> decay -> release -> gone
+            set("playkeys", 1); set("katk", 0.3f); midi.addEvent(MidiMessage::noteOn(1, 62, (uint8) 110), 0); runFor(blk, nullptr); midi.clear(); runFor(0.1, nullptr);
+            const int s0 = p.ampDot[0].st.load(); runFor(0.5, nullptr); const int s1 = p.ampDot[0].st.load();
+            midi.addEvent(MidiMessage::noteOff(1, 62), 0); runFor(blk, nullptr); midi.clear(); runFor(0.1, nullptr); const int s2 = p.ampDot[0].st.load(); runFor(2.5, nullptr); const int s3 = p.ampDot[0].st.load();
+            check(s0 == 0 && s1 == 1 && s2 == 2 && s3 == -1, "live dot: attack " + String(s0) + ", decay " + String(s1) + ", release " + String(s2) + ", gone " + String(s3)); set("katk", 0.01f); }
+        {   // 4. the filter envelope curve (core): halfway through DECAY
+            double ev[3]; const double cs[3] = { 1, 0, -1 };
+            for (int k = 0; k < 3; ++k) { shamanfx::VoiceChain ch; ch.prepare(48000); shamanfx::VoiceChainParams c; c.fA = 0.001; c.fD = 0.4; c.fS = 0; c.cD = cs[k]; ch.noteOn(60, 1, c);
+                float a = 0, b = 0; for (int i = 0; i < (int) (0.201 * 48000); ++i) { a = b = 0.1f; ch.process(a, b, c, 0); } ev[k] = ch.envValue(); }
+            check(ev[2] > ev[1] && ev[1] > ev[0], "filter DECAY curve: halfway -100% " + String(ev[2], 2) + " > 0 " + String(ev[1], 2) + " > +100% " + String(ev[0], 2)); }
+        set("playkeys", 0);
+        printf(fails ? "%d ENVELOPE CHECK(S) FAILED\n" : "ALL ENVELOPE CHECKS PASSED\n", fails); return fails ? 1 : 0; }
     if (argc > 1 && String(argv[1]) == "padkeys") {   // 2.16 PAD KEYS: on = C1-G1 (36-43) fire the pads; off = they play the sound like any key
         auto set = [&](const char* id, float v) { if (auto* q = p.apvts.getParameter(id)) q->setValueNotifyingHost(q->convertTo0to1(v)); };
         auto find = [](const char* n) { for (int i = 0; i < shamanfx::numPresets(); ++i) if (shamanfx::presets()[(size_t) i].name == n) return i; return 0; };

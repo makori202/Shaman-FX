@@ -48,6 +48,29 @@ private:
 };
 
 // 2.14 START / END markers on the SOURCE waveform (like Ableton's Simpler): drag the gold flags; the dark parts do not play. Double-click = reset.
+// 2.18 an envelope graph you can play with: drag the points (ATTACK, DECAY + SUSTAIN, RELEASE), drag the small diamonds in the middle of
+// a segment up / down to bend it (CURVE), double-click to reset. Live dots show where every sounding note is on its envelope.
+class EnvGraph : public juce::Component, public juce::SettableTooltipClient {
+public:
+    EnvGraph(ShamanFXProcessor& p, bool filter);
+    void paint(juce::Graphics&) override;
+    void mouseMove(const juce::MouseEvent&) override; void mouseExit(const juce::MouseEvent&) override;
+    void mouseDown(const juce::MouseEvent&) override; void mouseDrag(const juce::MouseEvent&) override; void mouseUp(const juce::MouseEvent&) override;
+    void mouseDoubleClick(const juce::MouseEvent&) override;
+    void tick();   // from the panel's timer: repaint while notes move
+private:
+    enum Hit { None, NA, ND, NR, CA, CD, CR };
+    struct Vals { double a, d, s, r, ca, cd, cr; };
+    Vals read() const; double param(int k) const; void setP(int k, double v); void gesture(Hit h, bool begin);
+    void layout(const Vals& v); float X(double t) const; float Y(double lv) const; double T(float x) const;
+    juce::Point<float> at(Hit h, const Vals& v) const; Hit hitTest(juce::Point<float> p, const Vals& v) const;
+    double level(double t, const Vals& v) const;   // the curve, same math as the engine (Env.h)
+    juce::String readout(Hit h, const Vals& v) const;
+    int state() const;   // filter only: 0 on, 1 AMOUNT 0, 2 filter fully open
+    ShamanFXProcessor& proc; const bool isFilter; const char* ids[7];
+    double span = 1.5, hold = 0.3; Hit hot = None, drag = None; double c0 = 0, lastSig = -1; float y0 = 0; bool hadDots = false;
+};
+
 class WaveMarks : public juce::Component, public juce::SettableTooltipClient {
 public:
     explicit WaveMarks(ShamanFXProcessor& p) : proc(p) { setRepaintsOnMouseActivity(true); }
@@ -104,6 +127,7 @@ private:
     std::array<juce::TextButton, numFx> fxRow, fxPower; juce::TextButton fxFreeze { "FREEZE" }, riseGo { "RISE" }, fxDuckSc { "SIDECHAIN" }, fxRiseGap { "GAP" };
     // 2.14 MY SOUNDS: SAVE in the header, the list at the top of the CATEGORY column (rows < 0 in visiblePresets = mine[-row-1])
     WaveMarks waveMarks { proc };
+    EnvGraph ampGraph { proc, false }, filtGraph { proc, true };   // 2.18
     juce::TextButton oneShots { "ONE-SHOTS" }; juce::ComboBox hitBox; std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> hitAtt;   // 2.15
     bool shows(int i) const;
     juce::TextButton saveBtn { "SAVE" }; juce::Array<juce::File> mine; std::unique_ptr<juce::AlertWindow> saveWin; void saveMine(); void deleteMine(int i);
